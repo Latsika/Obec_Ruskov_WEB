@@ -602,3 +602,7 @@ ol.steps { padding-left: 1.2rem; } ol.steps li { margin-bottom: .3rem; }
 .podnet-row .row { gap: .8rem; } .podnet-row b { font-size: .95rem; }
 .council-head .seg { flex-wrap: wrap; }
 .items { margin: .6rem 0; }
+
+/* Poslať mail: zoznam adresátov */
+.mail-people { max-height: 18rem; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .9rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .2rem 1rem; }
+.mail-people .empty { grid-column: 1 / -1; }

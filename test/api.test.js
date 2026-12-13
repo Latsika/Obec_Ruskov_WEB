@@ -4,6 +4,7 @@ const { spawn } = require('node:child_process');
 const assert = require('node:assert');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
 const totp = require('../lib/totp');
+const http = require('node:http');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ruskov-test-'));
 const PORT = 3900 + Math.floor(Math.random() * 90); const B = `http://localhost:${PORT}`;
@@ -21,9 +22,32 @@ function client() {
     const data = await r.json().catch(() => null);
     return { status: r.status, data };
   };
-  return { call, async refresh() { const r = await call('GET', '/api/me'); csrf = r.data.csrf; return r.data; } };
+  // POST s podvrhnutou hlavičkou Host (fetch ju nedovolí zmeniť, preto node:http)
+  const postWithHost = (url, body, host) => new Promise((resolve, reject) => {
+    const data = JSON.stringify(body);
+    const req = http.request(B + url, { method: 'POST', headers: { Host: host, Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } }, (res) => {
+      let out = ''; res.on('data', (c) => { out += c; }); res.on('end', () => resolve({ status: res.statusCode, data: JSON.parse(out || 'null') }));
+    });
+    req.on('error', reject); req.end(data);
+  });
+  return { call, postWithHost, async refresh() { const r = await call('GET', '/api/me'); csrf = r.data.csrf; return r.data; } };
 }
-const nextWorkday = () => { const d = new Date(); do d.setDate(d.getDate() + 1); while ([0, 4, 6].includes(d.getDay())); return d.toISOString().slice(0, 10); }; // matrika nemá Št
+// E-maily na localhoste končia ako .eml v DATA_DIR/outbox; počká, kým ich je pre adresu aspoň `count`.
+async function waitForMail(to, count) {
+  const outbox = path.join(dir, 'outbox');
+  const decode = (s) => s.replace(/=\?UTF-8\?B\?([^?]+)\?=(\r\n )?/g, (_, b) => Buffer.from(b, 'base64').toString('utf8'));
+  for (let i = 0; i < 50; i++) {
+    const mails = (fs.existsSync(outbox) ? fs.readdirSync(outbox).sort() : []).map((f) => {
+      const [head, body] = fs.readFileSync(path.join(outbox, f), 'utf8').split('\r\n\r\n');
+      const field = (n) => (head.match(new RegExp(`^${n}: (.*(?:\\r\\n .*)*)`, 'm')) || [])[1] || '';
+      return { to: field('To'), subject: decode(field('Subject')), text: Buffer.from(body.replace(/\r\n/g, ''), 'base64').toString('utf8') };
+    }).filter((m) => m.to === to);
+    if (mails.length >= count) return mails;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`E-mail pre ${to} neprišiel (čakám ${count}).`);
+}
+const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); while ([0, 4, 6].includes(d.getDay())); return d.toISOString().slice(0, 10); }; // matrika nemá Št
 
 (async () => {
   for (let i = 0; i < 50; i++) { try { await fetch(B + '/api/health'); break; } catch { await new Promise((r) => setTimeout(r, 200)); } }
@@ -34,9 +58,32 @@ const nextWorkday = () => { const d = new Date(); do d.setDate(d.getDate() + 1);
   const s10 = (await anon.call('GET', `/api/booking/slots?service=2&date=${day}&qty=10`)).data;
   assert.strictEqual(s1.duration, 15); assert.strictEqual(s10.duration, 80);
   assert.ok(s1.slots.length > s10.slots.length, 'dlhší termín má menej možných začiatkov');
-  // 2) občan si rezervuje 10 strán
+  // 2) registrácia: konto je neaktívne, kým občan neklikne na odkaz z e-mailu
   const cit = client();
-  assert.strictEqual((await cit.call('POST', '/api/auth/register', { name: 'Test Občan', email: 'obcan@test.sk', password: 'dlhe testovacie heslo 1', consent: true })).status, 201);
+  const reg = { name: 'Test Občan', email: 'obcan@test.sk', password: 'dlhe testovacie heslo 1', consent: true };
+  assert.strictEqual((await cit.call('POST', '/api/auth/register', reg)).status, 201);
+  assert.strictEqual((await cit.refresh()).user, null, 'po registrácii nie je občan prihlásený');
+  const login = () => cit.call('POST', '/api/auth/login', { email: reg.email, password: reg.password });
+  const blocked = await login();
+  assert.strictEqual(blocked.status, 403); assert.strictEqual(blocked.data.code, 'email_unverified');
+  const mail1 = await waitForMail(reg.email, 1);
+  assert.match(mail1[0].subject, /Potvrďte svoju e-mailovú adresu/);
+  const verifyToken = mail1[0].text.match(/\/overenie#([\w-]+)/)[1];
+  // rovnaká odpoveď pri existujúcej adrese; majiteľovi príde ďalší odkaz (konto ešte nie je overené)
+  assert.strictEqual((await anon.call('POST', '/api/auth/register', { ...reg, name: 'Niekto Iný' })).status, 201);
+  // opätovné poslanie: neznáma adresa má rovnakú odpoveď; limit 3 za hodinu na adresu
+  assert.strictEqual((await anon.call('POST', '/api/auth/verify/resend', { email: 'nikto@test.sk' })).status, 200);
+  assert.strictEqual((await anon.call('POST', '/api/auth/verify/resend', { email: reg.email })).status, 200);
+  assert.strictEqual((await anon.call('POST', '/api/auth/verify/resend', { email: reg.email })).status, 429, 'najviac 3 odkazy za hodinu');
+  assert.strictEqual((await waitForMail(reg.email, 3)).length, 3);
+  assert.strictEqual((await anon.call('POST', '/api/auth/verify', { token: 'zly-token' })).status, 400);
+  assert.strictEqual((await anon.call('POST', '/api/auth/verify', { token: verifyToken })).status, 200);
+  assert.strictEqual((await anon.call('POST', '/api/auth/verify', { token: verifyToken })).status, 400, 'odkaz je jednorazový');
+  assert.strictEqual((await login()).status, 200);
+  // overené konto: registrácia s jeho adresou pošle iba upozornenie, nie odkaz
+  assert.strictEqual((await anon.call('POST', '/api/auth/register', { ...reg, email: 'MATRIKA@ruskov.local' })).status, 201);
+  const notice = await waitForMail('matrika@ruskov.local', 1);
+  assert.match(notice[0].subject, /Pokus o registráciu/); assert.doesNotMatch(notice[0].text, /overenie#/);
   await cit.refresh();
   const t = s10.slots[0].time;
   const bk = await cit.call('POST', '/api/bookings', { service_id: 2, date: day, time: t, quantity: 10 });
@@ -68,7 +115,10 @@ const nextWorkday = () => { const d = new Date(); do d.setDate(d.getDate() + 1);
   assert.strictEqual((await adm3.call('POST', '/api/auth/mfa/totp', { token: l3.data.token, code: en.data.recoveryCodes[0] })).status, 401, 'záložný kód nesmie fungovať 2×');
   // 6) pozvánka poslanca
   await adm.refresh();
-  const inv = await adm.call('POST', '/api/admin/invites', { name: 'Test Poslanec', email: 'poslanec@test.sk', role: 'deputy' });
+  // odkaz v pozvánke sa nesmie dať presmerovať podvrhnutou hlavičkou Host
+  const inv = await adm.postWithHost('/api/admin/invites', { name: 'Test Poslanec', email: 'poslanec@test.sk', role: 'deputy' }, 'utocnik.example');
+  assert.strictEqual(inv.status, 201, JSON.stringify(inv.data));
+  assert.ok(inv.data.link.startsWith(`http://localhost:${PORT}/aktivacia#`), inv.data.link);
   const token = inv.data.link.split('#')[1];
   const dep = client();
   assert.strictEqual((await dep.call('POST', '/api/invite/accept', { token, password: 'zelene pole pri lese 9', consent: true })).data.setup2fa, true);
@@ -103,5 +153,67 @@ const nextWorkday = () => { const d = new Date(); do d.setDate(d.getDate() + 1);
   raw.close();
   const ver = (await adm.call('POST', '/api/council/ledger/verify')).data;
   assert.strictEqual(ver.ok, true, JSON.stringify(ver.problems));
-  console.log('✓ API: počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
+  // 9) viac oddelení na jedného zamestnanca (ukážkový Tomáš Varga: Dane a majetok + Stavebný úrad)
+  const staffLogin = async (email) => { const c = client(); assert.strictEqual((await c.call('POST', '/api/auth/login', { email, password: 'Zamestnanec-2026!' })).status, 200); await c.refresh(); return c; };
+  const varga = await staffLogin('majetok@ruskov.local'); const matrikarka = await staffLogin('matrika@ruskov.local');
+  const vargaId = (await varga.refresh()).user.id;
+  const vMeta = (await varga.call('GET', '/api/staff/services')).data;
+  assert.strictEqual(vMeta.departments.length, 2, 'Varga vidí obe svoje oddelenia');
+  assert.strictEqual((await matrikarka.call('GET', '/api/staff/services')).data.departments.length, 1);
+  const stavebny = vMeta.departments.find((d) => d.name.startsWith('Stavebný')).id;
+  const matrikaId = (await adm.call('GET', '/api/admin/users')).data.departments.find((d) => d.name.startsWith('Matrika')).id;
+  const svcBody = { name: 'Konzultácia – test viac oddelení', duration_min: 15, buffer_min: 0, staff: [vargaId] };
+  const svc = await varga.call('POST', '/api/staff/services', { ...svcBody, department_id: stavebny });
+  assert.strictEqual(svc.status, 201, JSON.stringify(svc.data));
+  assert.strictEqual((await varga.call('POST', '/api/staff/services', { ...svcBody, department_id: matrikaId })).status, 403, 'na cudzom oddelení nie');
+  assert.strictEqual((await matrikarka.call('PUT', `/api/staff/services/${svc.data.id}`, { ...svcBody, department_id: stavebny })).status, 404);
+  // telefonická objednávka u Vargu na službu Stavebného úradu
+  const avail = (await varga.call('GET', `/api/booking/availability?service=${svc.data.id}&days=21`)).data.days.find((d) => d.free > 0);
+  const slot = (await varga.call('GET', `/api/booking/slots?service=${svc.data.id}&date=${avail.date}`)).data.slots[0];
+  const phone = await varga.call('POST', '/api/staff/bookings', { service_id: svc.data.id, date: avail.date, time: slot.time, guest_name: 'Telefonický Občan' });
+  assert.strictEqual(phone.status, 201, JSON.stringify(phone.data));
+  // admin odoberie Stavebný úrad: termín ostane a príde v zozname na presun, Varga už službu nevybavuje
+  const vRow = (await adm.call('GET', '/api/admin/users')).data.users.find((u) => u.id === vargaId);
+  const keep = vRow.departments.filter((d) => d.department_id !== stavebny);
+  const put = await adm.call('PUT', `/api/admin/users/${vargaId}/departments`, { departments: keep });
+  assert.strictEqual(put.status, 200, JSON.stringify(put.data));
+  assert.deepStrictEqual(put.data.toReassign.map((b) => b.code), [phone.data.code]);
+  assert.ok(!(await adm.call('GET', '/api/staff/services')).data.services.find((s) => s.id === svc.data.id).staff.includes(vargaId));
+  assert.strictEqual((await varga.call('GET', '/api/staff/services')).data.departments.length, 1);
+  const depUser = (await adm.call('GET', '/api/admin/users')).data.users.find((u) => u.role === 'deputy');
+  assert.strictEqual((await adm.call('PUT', `/api/admin/users/${depUser.id}/departments`, { departments: [{ department_id: stavebny }] })).status, 400, 'poslanec nemá oddelenie');
+  // pozvánka zamestnanca s oddelením: pozícia patrí k oddeleniu; poslanec oddelenie nedostane
+  const invEmp = await adm.call('POST', '/api/admin/invites', { name: 'Nová Referentka', email: 'referentka@test.sk', role: 'employee', department_id: stavebny, title: 'referentka' });
+  assert.strictEqual(invEmp.status, 201, JSON.stringify(invEmp.data));
+  await adm.call('POST', '/api/admin/invites', { name: 'Ďalší Poslanec', email: 'poslanec2@test.sk', role: 'deputy', department_id: stavebny });
+  const after = (await adm.call('GET', '/api/admin/users')).data.users;
+  assert.deepStrictEqual(after.find((u) => u.email === 'referentka@test.sk').departments, [{ department_id: stavebny, title: 'referentka' }]);
+  assert.deepStrictEqual(after.find((u) => u.email === 'poslanec2@test.sk').departments, []);
+  // 10) Poslať mail: odosielateľ vidí iba mená, každý adresát dostane e-mail s odkazom na odhlásenie a kópiu v konte
+  const citId = (await cit.refresh()).user.id;
+  assert.strictEqual((await cit.call('GET', '/api/mail/meta')).status, 403, 'občan neposiela hromadné e-maily');
+  const found = (await matrikarka.call('GET', '/api/mail/recipients?q=Test+Ob%C4%8Dan')).data;
+  assert.deepStrictEqual(found.people, [{ id: citId, name: 'Test Občan' }], 'iba číslo konta a meno, bez e-mailu');
+  assert.strictEqual((await matrikarka.call('GET', '/api/mail/recipients?q=Test+Ob%C4%8Dan&service=2')).data.total, 1, 'má rezerváciu na službu 2');
+  assert.strictEqual((await matrikarka.call('GET', '/api/mail/recipients?q=Test+Ob%C4%8Dan&service=2&to=2000-01-01')).data.total, 0);
+  const msg = { subject: 'Odstávka vody v piatok', body: 'Vážení občania,\nv piatok nepôjde voda.' };
+  assert.strictEqual((await matrikarka.call('POST', '/api/mail/send', { ...msg, subject: '', user_ids: [citId] })).status, 400);
+  assert.strictEqual((await matrikarka.call('POST', '/api/mail/test', msg)).status, 200);
+  assert.match((await waitForMail('matrika@ruskov.local', 2))[1].subject, /^\[SKÚŠKA\] Odstávka vody/);
+  const sent = await matrikarka.call('POST', '/api/mail/send', { ...msg, user_ids: [citId, 999999] });
+  assert.strictEqual(sent.status, 201, JSON.stringify(sent.data)); assert.strictEqual(sent.data.recipients, 1, 'neexistujúce konto sa vynechá');
+  const got = (await waitForMail(reg.email, 4))[3];
+  assert.strictEqual(got.subject, msg.subject); assert.match(got.text, /v piatok nepôjde voda/);
+  const unsub = got.text.match(/\/odhlasit#([\w.-]+)/)[1];
+  let copy = null;
+  for (let i = 0; i < 30 && !copy; i++) { copy = (await cit.call('GET', '/api/notifications')).data.notifications.find((n) => n.title === msg.subject); if (!copy) await new Promise((r) => setTimeout(r, 100)); }
+  assert.ok(copy, 'kópia správy je v upozorneniach konta');
+  assert.strictEqual((await matrikarka.call('GET', '/api/mail/meta')).data.campaigns[0].recipients, 1);
+  assert.strictEqual((await anon.call('POST', '/api/mail/unsubscribe', { token: `${citId}.${'x'.repeat(32)}` })).status, 400, 'podvrhnutý odkaz');
+  assert.strictEqual((await anon.call('POST', '/api/mail/unsubscribe', { token: unsub })).status, 200);
+  assert.strictEqual((await cit.call('GET', '/api/account/mail-preferences')).data.mail_info, false);
+  assert.strictEqual((await matrikarka.call('GET', '/api/mail/recipients?q=Test+Ob%C4%8Dan')).data.total, 0, 'odhlásený občan nie je vo výbere');
+  assert.strictEqual((await matrikarka.call('POST', '/api/mail/send', { ...msg, user_ids: [citId] })).status, 400, 'ani keď ho prehliadač pošle');
+  assert.strictEqual((await cit.call('PUT', '/api/account/mail-preferences', { mail_info: true })).data.mail_info, true);
+  console.log('✓ API: odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
 })().catch((e) => { console.error('✗', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

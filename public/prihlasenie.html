@@ -34,6 +34,14 @@
       </div>
       <div class="form-error" id="form-error" role="alert" hidden></div>
 
+      <div id="verify-box" hidden>
+        <h2 id="verify-title">Skontrolujte svoj e-mail</h2>
+        <p class="muted" id="verify-text"></p>
+        <p class="req" id="verify-status" role="status" hidden></p>
+        <button class="btn btn-ghost btn-wide" type="button" id="verify-resend">Poslať odkaz znova</button>
+        <p class="hint">Nevidíte e-mail? Pozrite sa aj do priečinka Spam. Odkaz platí 24 hodín. <a href="/prihlasenie">Späť na prihlásenie</a></p>
+      </div>
+
       <form id="login-form" novalidate>
         <h2>Vitajte späť</h2>
         <div class="field"><label for="l-email">E-mail</label><input id="l-email" type="email" autocomplete="username" required></div>

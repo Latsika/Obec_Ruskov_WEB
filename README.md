@@ -58,11 +58,11 @@ Vytvoria sa pri `SEED_DEMO=1`, čo je predvolené. Všetky majú heslo `Zamestna
 | Zamestnanec – matrika | `matrika@ruskov.local` | nie |
 | Zamestnanec – stavebný úrad | `stavebny@ruskov.local` | nie |
 | Zamestnanec – dane | `dane@ruskov.local` | nie |
-| Zamestnanec – majetok | `majetok@ruskov.local` | nie |
+| Zamestnanec – majetok a stavebný úrad (dve oddelenia) | `majetok@ruskov.local` | nie |
 | Starosta | `starosta@ruskov.local` | áno, povinné |
 | Poslanci | `poslanec1@ruskov.local`, `poslanec2@ruskov.local` | áno, povinné |
 
-Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Ukážkové dokumenty, sumy a dopravné dáta sú vymyslené.
+Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred prvým prihlásením treba potvrdiť e-mail: na localhoste sa e-mail s odkazom uloží do priečinka `data/outbox/` (cestu vypíše terminál), otvorte ho a kliknite na odkaz. Ukážkové dokumenty, sumy a dopravné dáta sú vymyslené.
 
 ### 6. Stránky
 
@@ -77,6 +77,7 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Ukáž
 | Administrácia a pracovisko zamestnanca | http://localhost:3000/admin |
 | Zastupiteľstvo (starosta, poslanci) | http://localhost:3000/zastupitelstvo |
 | Ochrana osobných údajov | http://localhost:3000/ochrana-udajov |
+| Poslať mail občanom (zamestnanec, redaktor, starosta, admin) | http://localhost:3000/admin#mail |
 
 ### 7. Užitočné príkazy
 
@@ -114,11 +115,57 @@ lib/config.js        konfigurácia (.env)
 lib/db.js            SQLite schéma, migrácie, ukážkové dáta
 lib/security.js      heslá (scrypt), rate-limit, bezpečnostné hlavičky, validácia
 lib/backup.js        zálohy 3-2-1, manifest SHA-256, šifrovanie, rotácia GFS
+lib/mailer.js        odosielanie e-mailov: vlastný SMTP klient, fronta, outbox na localhoste
+lib/campaigns.js     Poslať mail občanom, odber a odhlásenie z odberu
 scripts/restore.js   obnova zo zálohy
 docs/                solution design (PDF, DOCX)
 public/              frontend (HTML/CSS/JS bez frameworku, bez CDN)
-data/                databáza, dokumenty, zálohy (NEcommitovať)
+data/                databáza, dokumenty, zálohy, outbox e-mailov (NEcommitovať)
 ```
+
+## E-maily
+
+Web posiela e-maily cez vlastného SMTP klienta, bez externej knižnice. Dnes ich posiela overenie e-mailovej adresy pri registrácii a funkcia Poslať mail občanom (pozri nižšie).
+
+**Na localhoste (bez `SMTP_HOST`)** sa e-maily nikam neposielajú. Každý sa uloží ako súbor `.eml` do priečinka `data/outbox/` a terminál vypíše jeho cestu. Súbor otvoríte dvojklikom v Outlooku alebo v inom poštovom programe.
+
+**V produkcii** nastavte v `.env` poskytovateľa SMTP v EÚ (premenné `SMTP_*` a `MAIL_*` sú vysvetlené v `.env.example`):
+- Spojenie je vždy šifrované: port 465 (TLS) alebo 587 (STARTTLS). Nešifrované SMTP server odmietne použiť.
+- E-maily idú cez frontu v databáze. Odosielajú sa postupne, najviac `MAIL_RATE_PER_MIN` za minútu (predvolene 30), aby poskytovateľ odosielanie nezablokoval.
+- Pri dočasnej chybe sa odoslanie zopakuje po 1, 5, 15 a 60 minútach. Po 5 neúspešných pokusoch alebo po trvalom odmietnutí (napr. neexistujúca adresa) sa e-mail označí ako neodoslaný.
+- Iba obyčajný text, bez HTML. Adresa ani predmet nesmú obsahovať zalomenie riadka (ochrana proti podvrhnutiu hlavičiek).
+- Adresy odoslaných a neodoslaných e-mailov sa z fronty zmažú po 7 dňoch (GDPR).
+- Pre doménu obce treba nastaviť SPF, DKIM a DMARC podľa návodu poskytovateľa, inak budú e-maily končiť v spame.
+- Odkazy v e-mailoch a v pozvánkach vedú vždy na adresu z `PUBLIC_ORIGIN`, nikdy na adresu z hlavičky `Host` (tú môže podvrhnúť útočník a presmerovať odkaz na svoju stránku). Na localhoste bez nej vedú na `http://localhost:PORT`. V produkcii (`NODE_ENV=production`) server bez `PUBLIC_ORIGIN`, s adresou bez `https://` alebo s cestou za doménou odmietne štartovať.
+
+### Overenie e-mailovej adresy pri registrácii
+
+1. Po registrácii občan nie je prihlásený. Na jeho adresu príde e-mail s odkazom `/overenie#…`. Odkaz je jednorazový a platí 24 hodín.
+2. Kým adresu nepotvrdí, prihlásiť sa nedá. Pri pokuse o prihlásenie web ponúkne *Poslať odkaz znova* (najviac 3 e-maily na jednu adresu za hodinu).
+3. Po kliknutí na odkaz je konto aktívne a občan sa prihlási. Automaticky ho neprihlásime, lebo odkaz mohol otvoriť na inom zariadení.
+   - Ak sa registroval počas objednávania, vybraný termín (služba, dátum, čas, počet kusov) sa zapamätá aj pre novú kartu s odkazom. Po prihlásení rezerváciu dokončí. Poznámka pre úradníka sa do tejto kópie neukladá (môže obsahovať osobné údaje) a kópia sa zmaže po použití, najneskôr po 24 hodinách. Funguje to iba v tom istom prehliadači.
+4. Nepotvrdené kontá občanov sa po 7 dňoch automaticky zmažú.
+
+**Neprezradí, kto má konto:** registrácia aj opätovné poslanie odkazu odpovedajú rovnako, či účet existuje alebo nie. Ak už konto s adresou existuje, majiteľovi príde iba upozornenie „Niekto sa pokúsil zaregistrovať s vašou adresou“ (pri nepotvrdenom konte nový odkaz). Token je za znakom `#`, takže sa nedostane do logov servera, a v databáze je iba jeho hash.
+
+**Kto overenie nepotrebuje:** pozvaní zamestnanci, starosta a poslanci (aktivačný odkaz z pozvánky adresu overí), administrátor z prvého spustenia, ukážkové účty a všetky kontá, ktoré existovali pred zavedením overenia.
+
+Overenie pri zmene e-mailu v konte zatiaľ nie je, lebo konto dnes zmenu e-mailu neumožňuje.
+
+### Poslať mail občanom
+
+V administrácii je záložka *Poslať mail* (`/admin#mail`). Posielať môže zamestnanec, redaktor, starosta aj admin, bez limitu počtu adresátov a bez schvaľovania. Starosta má v administrácii iba túto záložku; v Zastupiteľstve má na ňu tlačidlo.
+
+1. **Adresáti:** registrovaní občania s overenou adresou, ktorí si odber nevypli. Filtre: meno a rezervácia na vybranú službu (voliteľne v rozmedzí dátumov). Zoznam ukáže mená (najviac 200) a celkový počet; jednotlivých ľudí sa dá odznačiť.
+2. **Správa:** predmet, obyčajný text a voliteľne odkaz na zverejnený dokument. Tlačidlo *Poslať skúšku sebe* pošle správu iba odosielateľovi.
+3. **Odoslanie:** každý adresát dostane samostatný e-mail cez frontu (nikto nevidí ostatných adresátov). Odpoveď ide na `MAIL_REPLY_TO`, inak na e-mail úradu z nastavení. Kópia správy sa uloží v konte občana medzi upozorneniami a príde aj ako push.
+4. **Prehľad:** história správ s počtom adresátov, odoslaných, neodoslaných a čakajúcich. Admin vidí všetky správy, ostatní iba svoje. „Odoslané“ znamená, že e-mail prijal poštový server; či ho občan otvoril, sa zistiť nedá.
+
+**Ochrana údajov:**
+- Odosielateľ nikdy nevidí e-mailové adresy občanov, iba mená a čísla kont. Server adresátov vždy vyberie znova, takže správa nepríde nikomu, kto si odber vypol.
+- Odber (*Informácie z úradu e-mailom*) je predvolene zapnutý, aj pre kontá vytvorené pred touto funkciou (schválené PO; právny základ má potvrdiť DPO). Občan ho vypne v *Môj účet* alebo odkazom v každom e-maile (`/odhlasit#…`), a to bez prihlásenia. Odkaz je podpísaný (HMAC), takže sa nedá podvrhnúť pre cudzie konto.
+- Audit zapíše odosielateľa, predmet a počet adresátov. Adresáti sa ukladajú ako čísla kont, nie ako e-maily.
+- Filter podľa ulice a odberu noviniek príde, keď budú tieto údaje v systéme (fáza 2).
 
 ## Role
 
@@ -126,12 +173,19 @@ data/                databáza, dokumenty, zálohy (NEcommitovať)
 |---|---|
 | `citizen` (občan) | objednať sa na úrad a zrušiť termín, vidieť dokumenty pre občanov, meniť heslo, exportovať a vymazať svoje údaje |
 | `deputy` (poslanec) | priestor Zastupiteľstvo: diskusie, materiály, zasadnutia a potvrdzovanie účasti. **Povinné 2FA.** |
-| `mayor` (starosta) | ako poslanec, a navyše zvoláva zasadnutia a moderuje témy (pripnutie, uzavretie). **Povinné 2FA.** |
-| `employee` (zamestnanec) | **iba na svojom oddelení:** kalendár objednávok, telefonické objednávky, služby (úkony s dĺžkou vybavenia), pracovný čas a neprítomnosť |
+| `mayor` (starosta) | ako poslanec, a navyše zvoláva zasadnutia, moderuje témy (pripnutie, uzavretie) a posiela e-maily občanom (*Poslať mail*). **Povinné 2FA.** |
+| `employee` (zamestnanec) | **iba na svojich oddeleniach** (môže ich mať viac): kalendár objednávok, telefonické objednávky, služby (úkony s dĺžkou vybavenia), pracovný čas a neprítomnosť; *Poslať mail* občanom |
 | `editor` (redaktor) | navyše zverejňovať a sťahovať dokumenty a aktuality |
 | `admin` | navyše spravovať používateľov a role, kamery, tokeny zariadení, zálohy, audit a nastavenia |
 
-Rolu, oddelenie a pozíciu nastavuje admin v časti *Používatelia a role*. Zamestnanec bez oddelenia nemôže vytvárať služby. Zmena roly alebo zablokovanie používateľa ho okamžite odhlási.
+Rolu nastavuje admin v časti *Používatelia a role*. Zmena roly alebo zablokovanie používateľa ho okamžite odhlási.
+
+**Oddelenia:** zamestnanec alebo admin môže pracovať na viacerých oddeleniach (napr. matrika aj dane). Prvé oddelenie s pozíciou vyberie admin už v pozvánke, ďalšie mu nastaví tlačidlom *Upraviť oddelenia* a ku každému oddeleniu zadá pozíciu (napr. „matrikárka“ v Matrike, „referentka“ v Daniach). Ľudia bez oddelenia (starosta, poslanci) majú jednu všeobecnú pozíciu.
+- Zamestnanec vidí kalendár a služby všetkých svojich oddelení; v kalendári si ich prepína (*Všetky moje oddelenia* alebo jedno). V *Dnes na prepážke* vidí svoje termíny zo všetkých oddelení.
+- Službu môže vybavovať každý, kto má jej oddelenie. Pracovný čas má zamestnanec jeden, takže sa termíny z rôznych oddelení neprekrývajú.
+- Zamestnanec bez oddelenia nemôže vytvárať služby.
+- **Odobratie oddelenia** nezruší existujúce rezervácie. Zamestnanec sa odoberie zo služieb toho oddelenia (nové termíny mu nepribudnú) a admin dostane zoznam jeho budúcich termínov, ktoré treba presunúť na kolegu.
+- Každá zmena priradenia sa zapíše do auditu.
 
 ## Oddelenia a objednávanie (v štýle Reservio)
 
@@ -281,10 +335,15 @@ Po inštalácii sa web otvára bez lišty prehliadača. Funguje v ňom odtlačok
 npm test
 ```
 - Web Push sa overuje testovacím vektorom RFC 8291, TOTP vektormi RFC 6238.
+- E-maily: skladanie správy a diakritika v predmete, ochrana proti podvrhnutiu hlavičiek, celá SMTP komunikácia s testovacím serverom, odmietnutý príjemca, zákaz nešifrovaného spojenia, limit fronty a outbox.
 - Integračný test API spustí server s dočasnými dátami a overí:
+  - overenie e-mailu pri registrácii (odkaz z outboxu, jednorazovosť, limit opätovného poslania, rovnaká odpoveď pri existujúcej adrese),
   - počet kusov a kolízie termínov,
   - povinné 2FA a jednorazové záložné kódy,
-  - pozvánky a prístup do Zastupiteľstva.
+  - pozvánky a prístup do Zastupiteľstva,
+  - viac oddelení na zamestnanca (služby iba na vlastných oddeleniach, odobratie oddelenia a zoznam termínov na presun, pozvánka s oddelením),
+  - odkaz v pozvánke vedie na nastavenú adresu webu aj pri podvrhnutej hlavičke `Host`,
+  - Poslať mail (bez e-mailových adries pre odosielateľa, filtre, skúšobná správa, kópia v konte, odhlásenie odkazom a podvrhnutý odkaz, odhlásený občan nedostane správu).
 
 ## Bezpečnosť
 
@@ -303,6 +362,8 @@ npm test
 
 - Iba jeden nevyhnutný cookie, žiadna analytika ani nič od tretích strán (ani fonty), takže netreba cookie banner so súhlasom.
 - Registrácia ukladá verziu a čas oboznámenia s informáciami o spracúvaní.
+- Konto, ktorého e-mail občan nepotvrdí do 7 dní, sa automaticky zmaže.
+- Odber informácií z úradu e-mailom si občan vypne v konte alebo odkazom v každom e-maile; stav odberu je súčasťou exportu údajov.
 - Občan si sám stiahne svoje údaje (čl. 15/20) a sám zruší konto (čl. 17). Jeho história sa pseudonymizuje.
 - `PRAGMA secure_delete` prepíše vymazané údaje nulami.
 - Kamery: verejne iba prehľadové zábery, doprava sa počíta v zariadení a na server idú iba čísla.

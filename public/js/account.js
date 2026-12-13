@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('#who').textContent = `${u.email} · rola: ${{ admin: 'administrátor', editor: 'redaktor', employee: 'zamestnanec', mayor: 'starosta', deputy: 'poslanec', citizen: 'občan' }[u.role]}`;
   if (u.role !== 'citizen') { const a = document.createElement('a'); a.href = homeFor(u); a.className = 'btn btn-primary btn-sm'; a.textContent = ['mayor', 'deputy'].includes(u.role) ? 'Prejsť do Zastupiteľstva' : 'Prejsť do administrácie'; $('#who').after(a); }
 
-  loadBookings(); initPush(); loadNotifications();
+  loadBookings(); initPush(); loadNotifications(); initMailPreference();
   setInterval(() => { if (!document.hidden) { loadBookings(); loadNotifications(); } }, 60_000);
   const { documents } = await api('/api/documents');
   const docs = documents.filter((d) => d.visibility === 'citizens');
@@ -72,4 +72,13 @@ async function loadNotifications() {
   $('#notif-list').innerHTML = notifications.length ? `<h4 class="kicker">Posledné správy${unread ? ` · ${unread} nové` : ''}</h4>` + notifications.slice(0, 6).map((n) =>
     `<div class="notif ${n.read_at ? '' : 'unread'}"><strong>${h(n.title)}</strong><p>${h(n.body)}</p><small class="muted">${new Date(n.created_at.replace(' ', 'T') + 'Z').toLocaleString('sk-SK')}</small></div>`).join('') : '';
   if (unread && location.hash === '#terminy') api('/api/notifications/read', { method: 'POST' }).catch(() => {});
+}
+
+async function initMailPreference() {
+  const box = $('#mail-info');
+  box.checked = (await api('/api/account/mail-preferences')).mail_info;
+  box.onchange = async () => {
+    try { await api('/api/account/mail-preferences', { method: 'PUT', body: { mail_info: box.checked } }); toast(box.checked ? 'Odber informácií z úradu je zapnutý.' : 'Odber informácií z úradu je vypnutý.'); }
+    catch (e) { box.checked = !box.checked; toast(e.message, true); }
+  };
 }

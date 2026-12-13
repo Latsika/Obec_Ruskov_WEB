@@ -1,6 +1,6 @@
 'use strict';
 // Administrácia objednávok: kalendár zamestnanca, služby oddelenia, pracovný čas.
-const CAL = { from: null, employee: '' };
+const CAL = { from: null, employee: '', department: '' };
 const DAY_START = 7 * 60, DAY_END = 18 * 60; // zobrazený rozsah kalendára
 const mondayOf = (date) => addDaysStr(date, 1 - wdOf(date));
 const STATUS_SK = { booked: 'Objednané', done: 'Vybavené', cancelled: 'Zrušené', no_show: 'Neprišiel' };
@@ -11,11 +11,12 @@ VIEWS.calendar = async function () {
   CAL.from = CAL.from || mondayOf(todayStr());
   const to = addDaysStr(CAL.from, 4);
   const [data, meta, hrs] = await Promise.all([
-    api(`/api/staff/bookings?from=${CAL.from}&to=${to}${CAL.employee ? '&employee=' + CAL.employee : ''}`),
+    api(`/api/staff/bookings?from=${CAL.from}&to=${to}${CAL.employee ? '&employee=' + CAL.employee : ''}${CAL.department ? '&department=' + CAL.department : ''}`),
     api('/api/staff/services'), api('/api/staff/hours'),
   ]);
   const closures = new Map(hrs.closures.map((c) => [c.date, c.reason]));
-  const colleagues = meta.colleagues;
+  // pri viacerých oddeleniach prepínač „Všetky moje oddelenia / jedno oddelenie“; kolegovia podľa zvoleného oddelenia
+  const colleagues = meta.colleagues.filter((c) => !CAL.department || c.departments.includes(+CAL.department));
   const empIndex = new Map(colleagues.map((c, i) => [c.id, i % 4]));
   const days = [0, 1, 2, 3, 4].map((i) => addDaysStr(CAL.from, i));
   const todays = data.bookings.filter((b) => b.date === data.now.date && b.status === 'booked');
@@ -28,7 +29,8 @@ VIEWS.calendar = async function () {
       <button class="btn btn-ghost btn-sm" data-nav="0">Tento týždeň</button>
       <button class="btn btn-ghost btn-sm" data-nav="7" aria-label="Ďalší týždeň">›</button>
       <h2>${h(fmtDay(CAL.from, { day: 'numeric', month: 'long' }))} – ${h(fmtDay(to, { day: 'numeric', month: 'long', year: 'numeric' }))}</h2>
-      <select id="cal-emp" aria-label="Zamestnanec"><option value="">Celé oddelenie</option>${colleagues.map((c) => `<option value="${c.id}" ${String(c.id) === String(CAL.employee) ? 'selected' : ''}>${h(c.name)}</option>`).join('')}</select>
+      ${meta.departments.length > 1 ? `<select id="cal-dept" aria-label="Oddelenie"><option value="">${session.user.role === 'admin' ? 'Všetky oddelenia' : 'Všetky moje oddelenia'}</option>${meta.departments.map((d) => `<option value="${d.id}" ${String(d.id) === String(CAL.department) ? 'selected' : ''}>${h(d.name)}</option>`).join('')}</select>` : ''}
+      <select id="cal-emp" aria-label="Zamestnanec"><option value="">Všetci kolegovia</option>${colleagues.map((c) => `<option value="${c.id}" ${String(c.id) === String(CAL.employee) ? 'selected' : ''}>${h(c.name)}</option>`).join('')}</select>
       <button class="btn btn-primary btn-sm" id="phone-book">${I.phone}Zapísať telefonickú objednávku</button>
     </div>
     <div class="cal-wrap"><div class="cal" id="cal">
@@ -68,6 +70,7 @@ VIEWS.calendar = async function () {
     if (e.target.closest('#phone-book')) phoneDialog(meta);
   }));
   $('#cal-emp').onchange = (e) => { CAL.employee = e.target.value; show('calendar'); };
+  $('#cal-dept')?.addEventListener('change', (e) => { CAL.department = e.target.value; CAL.employee = ''; show('calendar'); });
   // posunúť na začiatok pracovného dňa
   $('.cal-wrap').scrollTop = 0;
 };
@@ -142,13 +145,14 @@ VIEWS.services = async function () {
   const [meta, dur] = await Promise.all([api('/api/staff/services'), api('/api/staff/durations')]);
   const stat = new Map(dur.stats.map((x) => [x.service_id, x]));
   const isAdmin = session.user.role === 'admin';
-  if (!isAdmin && !meta.myDepartment) { main().innerHTML = '<h1>Služby na objednanie</h1><div class="form-error">Nie ste priradený k žiadnemu oddeleniu. Požiadajte administrátora, aby vám ho nastavil v časti Používatelia a role.</div>'; return; }
+  const pickDept = meta.departments.length > 1; // admin alebo zamestnanec na viacerých oddeleniach vyberá oddelenie služby
+  if (!isAdmin && !meta.myDepartments.length) { main().innerHTML = '<h1>Služby na objednanie</h1><div class="form-error">Nie ste priradený k žiadnemu oddeleniu. Požiadajte administrátora, aby vám ho nastavil v časti Používatelia a role.</div>'; return; }
   const name = (id) => meta.colleagues.find((c) => c.id === id)?.name || '?';
   main().innerHTML = `<h1>Služby na objednanie</h1>
     <p class="muted">Úkony, na ktoré sa občania môžu objednať. Dĺžka vybavenia určuje, koľko času systém rezervuje; prestávka po termíne vám dá čas na dokončenie administratívy.</p>
     <form class="panel" id="svc-form"><h3 id="svc-form-title">Nová služba</h3><input type="hidden" id="sv-id">
       <div class="form-grid">
-        ${isAdmin ? `<div class="field"><label for="sv-dept">Oddelenie</label><select id="sv-dept">${meta.departments.map((d) => `<option value="${d.id}">${h(d.name)}</option>`).join('')}</select></div>` : ''}
+        ${pickDept ? `<div class="field"><label for="sv-dept">Oddelenie</label><select id="sv-dept">${meta.departments.map((d) => `<option value="${d.id}">${h(d.name)}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label for="sv-name">Názov úkonu</label><input id="sv-name" required maxlength="120" placeholder="napr. Osvedčenie podpisu"></div>
         <div class="field"><label for="sv-dur" id="sv-dur-label">Čas potrebný na vybavenie</label><select id="sv-dur">${DURATIONS.map((m) => `<option value="${m}" ${m === 15 ? 'selected' : ''}>${m} min</option>`).join('')}</select></div>
         <div class="field"><label for="sv-buf">Prestávka po termíne</label><select id="sv-buf">${BUFFERS.map((m) => `<option value="${m}">${m ? m + ' min' : 'bez prestávky'}</option>`).join('')}</select></div>
@@ -167,15 +171,15 @@ VIEWS.services = async function () {
       <button class="btn btn-primary" id="sv-submit">Vytvoriť službu</button> <button class="btn btn-ghost" type="button" id="sv-reset" hidden>Zrušiť úpravu</button>
     </form>
     <div class="svc-cards">${meta.services.map((s) => `<div class="svc-card ${s.active ? '' : 'off'}"><div><strong>${h(s.name)}</strong> ${s.active ? '' : '<span class="badge soon">neaktívna</span>'}
-      <br><small class="muted">${isAdmin ? h(s.department) + ' · ' : ''}<span class="dur">${I.clock}${s.duration_min} min${s.qty_enabled ? ` + ${s.per_unit_min} min/ks (max ${s.max_qty})` : ''}${s.buffer_min ? ' + ' + s.buffer_min + ' min prestávka' : ''}</span> · ${h(s.staff.map(name).join(', ') || 'nikto nepriradený')}</small>
+      <br><small class="muted">${pickDept ? h(s.department) + ' · ' : ''}<span class="dur">${I.clock}${s.duration_min} min${s.qty_enabled ? ` + ${s.per_unit_min} min/ks (max ${s.max_qty})` : ''}${s.buffer_min ? ' + ' + s.buffer_min + ' min prestávka' : ''}</span> · ${h(s.staff.map(name).join(', ') || 'nikto nepriradený')}</small>
       ${stat.get(s.id) ? `<br><small class="${stat.get(s.id).avg_min > s.duration_min ? 'bad' : 'muted'}">Reálne trvanie: priemer ${stat.get(s.id).avg_min} min, max ${stat.get(s.id).max_min} min (z ${stat.get(s.id).n} vybavení)${stat.get(s.id).avg_min > s.duration_min ? ' – zvážte predĺženie' : ''}</small>` : ''}</div>
       <div class="chips"><button class="btn btn-ghost btn-sm" data-edit="${s.id}">Upraviť</button><button class="btn btn-ghost btn-sm" data-toggle-svc="${s.id}">${s.active ? 'Pozastaviť' : 'Aktivovať'}</button></div></div>`).join('') || '<div class="empty">Zatiaľ žiadne služby. Vytvorte prvú vyššie.</div>'}</div>`;
 
-  const deptId = () => (isAdmin ? +$('#sv-dept').value : meta.myDepartment);
+  const deptId = () => (pickDept ? +$('#sv-dept').value : meta.departments[0]?.id);
   const drawStaff = (checked = [session.user.id]) => {
-    $('#sv-staff').innerHTML = meta.colleagues.filter((c) => c.department_id === deptId()).map((c) => `<label class="check"><input type="checkbox" value="${c.id}" ${checked.includes(c.id) ? 'checked' : ''}> ${h(c.name)}</label>`).join('') || '<span class="muted small">Na tomto oddelení nie je žiadny zamestnanec.</span>';
+    $('#sv-staff').innerHTML = meta.colleagues.filter((c) => c.departments.includes(deptId())).map((c) => `<label class="check"><input type="checkbox" value="${c.id}" ${checked.includes(c.id) ? 'checked' : ''}> ${h(c.name)}</label>`).join('') || '<span class="muted small">Na tomto oddelení nie je žiadny zamestnanec.</span>';
   };
-  drawStaff(); if (isAdmin) $('#sv-dept').onchange = () => drawStaff();
+  drawStaff(); if (pickDept) $('#sv-dept').onchange = () => drawStaff();
   const preview = () => {
     const on = $('#sv-qty').checked; $('#sv-qty-fields').hidden = !on;
     $('#sv-dur-label').textContent = on ? 'Čas pre 1 kus' : 'Čas potrebný na vybavenie';
@@ -190,7 +194,7 @@ VIEWS.services = async function () {
     $('#sv-id').value = s?.id || ''; $('#sv-name').value = s?.name || ''; $('#sv-dur').value = s?.duration_min || 15; $('#sv-buf').value = s?.buffer_min || 0;
     $('#sv-qty').checked = !!s?.qty_enabled; $('#sv-qlabel').value = s?.qty_label || ''; $('#sv-per').value = s?.per_unit_min || 7; $('#sv-max').value = s?.max_qty > 1 ? s.max_qty : 20;
     $('#sv-price').value = s?.price_note || ''; $('#sv-desc').value = s?.description || ''; $('#sv-req').value = s?.requirements || ''; $('#sv-active').checked = s ? !!s.active : true;
-    if (isAdmin && s) $('#sv-dept').value = s.department_id;
+    if (pickDept && s) $('#sv-dept').value = s.department_id;
     drawStaff(s ? s.staff : [session.user.id]);
     preview();
     $('#svc-form-title').textContent = s ? 'Upraviť službu' : 'Nová služba'; $('#sv-submit').textContent = s ? 'Uložiť zmeny' : 'Vytvoriť službu'; $('#sv-reset').hidden = !s;

@@ -12,7 +12,11 @@ const cfg = require('./lib/config');
 const { db, audit, getSettings, seedDemo, seedBookingDemo } = require('./lib/db');
 const sec = require('./lib/security');
 const backup = require('./lib/backup');
+const { nowLocal, hhmm } = require('./lib/time');
 const ledger = require('./lib/ledger').create(db); // nemenný register záznamov Zastupiteľstva
+// fronta e-mailov (SMTP alebo data/outbox); odpovede idú na MAIL_REPLY_TO, inak na e-mail obce z Nastavení
+const officeReplyTo = () => cfg.mailReplyTo || (sec.EMAIL_RE.test(getSettings().email) ? getSettings().email : '');
+const mailer = require('./lib/mailer').createMailer({ db, cfg, replyTo: officeReplyTo });
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const ROLES = ['admin', 'editor', 'employee', 'mayor', 'deputy', 'citizen'];
@@ -23,6 +27,9 @@ const CATEGORIES = ['Úradná tabuľa', 'VZN', 'Rozpočet', 'Zmluvy', 'Faktúry'
 const loginLimiter = sec.createLimiter({ windowMs: 15 * 60e3, max: 8 });
 const registerLimiter = sec.createLimiter({ windowMs: 60 * 60e3, max: 5 });
 const apiLimiter = sec.createLimiter({ windowMs: 60e3, max: 300 });
+const verifyMailLimiter = sec.createLimiter({ windowMs: 60 * 60e3, max: 3 }); // e-maily s odkazom na jednu adresu za hodinu
+const VERIFY_LINK_HOURS = 24;
+const UNVERIFIED_DELETE_DAYS = 7;
 
 // ---------------------------------------------------------------- pomocné
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -64,13 +71,15 @@ async function readJson(req) {
 function loadSession(req) {
   const token = parseCookies(req)[COOKIE];
   if (!token || token.length > 100) return null;
-  const row = db.prepare(`SELECT s.id_hash, s.csrf, s.expires_at, s.mfa_ok, u.id, u.email, u.name, u.role, u.active, u.department_id, u.title, u.council_access
+  const row = db.prepare(`SELECT s.id_hash, s.csrf, s.expires_at, s.mfa_ok, u.id, u.email, u.name, u.role, u.active, u.title, u.council_access,
+      (SELECT GROUP_CONCAT(department_id) FROM user_departments WHERE user_id = u.id) departments
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?`).get(sec.sha256(token));
   if (!row || !row.active || new Date(row.expires_at + 'Z') < new Date()) return null;
   // posuvná expirácia
   db.prepare("UPDATE sessions SET expires_at = datetime('now', ?) WHERE id_hash = ?").run(`+${cfg.sessionTtlMin} minutes`, row.id_hash);
   const restricted = requiresMfa(row) && !row.mfa_ok;
-  return { idHash: row.id_hash, csrf: row.csrf, restricted, user: { id: row.id, email: row.email, name: row.name, role: row.role, department_id: row.department_id, title: row.title, council: hasCouncil(row) } };
+  const departments = row.departments ? row.departments.split(',').map(Number) : [];
+  return { idHash: row.id_hash, csrf: row.csrf, restricted, user: { id: row.id, email: row.email, name: row.name, role: row.role, departments, title: row.title, council: hasCouncil(row) } };
 }
 function createSession(res, userId, mfaOk = false) {
   const token = sec.randomToken(32);
@@ -204,7 +213,43 @@ route('POST', '/api/traffic/ingest', { csrf: false }, async (ctx) => {
   json(ctx.res, 202, { ok: true });
 });
 
+// ---- overenie e-mailovej adresy
+// Odkaz vedie na PUBLIC_ORIGIN (nikdy nie na hlavičku Host, ktorú môže podvrhnúť útočník). Token je za znakom #,
+// takže sa nedostane do logov servera; v DB je iba jeho SHA-256.
+const siteOrigin = () => cfg.publicOrigin || `http://localhost:${cfg.port}`;
+function sendVerificationEmail(user) {
+  const token = sec.randomToken(32);
+  db.prepare("INSERT INTO email_tokens (token_hash, user_id, expires_at) VALUES (?,?, datetime('now', ?))")
+    .run(sec.sha256(token), user.id, `+${VERIFY_LINK_HOURS} hours`);
+  const town = getSettings().municipality;
+  mailer.enqueue(user.email, `Potvrďte svoju e-mailovú adresu – ${town}`, [
+    `Dobrý deň, ${user.name},`, '',
+    `ďakujeme za registráciu na webe ${town}. Svoju e-mailovú adresu potvrdíte kliknutím na tento odkaz:`, '',
+    `${siteOrigin()}/overenie#${token}`, '',
+    `Odkaz platí ${VERIFY_LINK_HOURS} hodín a dá sa použiť iba raz. Kým adresu nepotvrdíte, prihlásenie nie je možné.`,
+    `Ak ste sa neregistrovali, tento e-mail ignorujte. Nepotvrdené konto sa po ${UNVERIFIED_DELETE_DAYS} dňoch automaticky zmaže.`, '',
+    town,
+  ].join('\n'));
+}
+function sendAlreadyRegisteredEmail(user) {
+  const town = getSettings().municipality;
+  mailer.enqueue(user.email, `Pokus o registráciu s vašou adresou – ${town}`, [
+    'Dobrý deň,', '',
+    `niekto sa práve pokúsil vytvoriť nové konto na webe ${town} s vašou e-mailovou adresou. Konto s touto adresou už máte, preto sme nové nevytvorili.`, '',
+    `Ak ste to boli vy, prihláste sa tu: ${siteOrigin()}/prihlasenie`,
+    'Zabudnuté heslo vám obnoví obecný úrad. Ak ste to neboli vy, nemusíte nič robiť.', '',
+    town,
+  ].join('\n'));
+}
+function deleteUnverifiedAccounts() {
+  db.prepare("DELETE FROM email_tokens WHERE expires_at < datetime('now', '-1 day')").run();
+  const r = db.prepare(`DELETE FROM users WHERE role = 'citizen' AND email_verified_at IS NULL AND pass_hash <> '!'
+    AND created_at < datetime('now', ?)`).run(`-${UNVERIFIED_DELETE_DAYS} days`);
+  if (r.changes) audit(null, 'user.unverified_deleted', `${r.changes} nepotvrdených kont`);
+}
+
 // ---- autentifikácia
+// Odpoveď je rovnaká, či účet s adresou existuje alebo nie (neprezrádza, kto má konto).
 route('POST', '/api/auth/register', { csrf: false }, async (ctx) => {
   const ip = clientIp(ctx.req);
   if (!registerLimiter.hit(ip).allowed) throw new HttpError(429, 'Príliš veľa registrácií. Skúste to neskôr.');
@@ -214,17 +259,47 @@ route('POST', '/api/auth/register', { csrf: false }, async (ctx) => {
   if (name.length < 2) throw new HttpError(400, 'Zadajte meno a priezvisko.');
   const pwErr = sec.passwordProblem(b.password, email); if (pwErr) throw new HttpError(400, pwErr);
   if (b.consent !== true) throw new HttpError(400, 'Pre vytvorenie účtu je potrebné potvrdiť oboznámenie so spracúvaním osobných údajov.');
-  const hash = await sec.hashPassword(b.password);
-  try {
+  const hash = await sec.hashPassword(b.password); // vždy, aby čas odpovede neprezradil existujúci účet
+  const existing = db.prepare('SELECT id, email, name, email_verified_at FROM users WHERE email = ?').get(email);
+  if (existing) {
+    if (verifyMailLimiter.hit(email).allowed) {
+      if (existing.email_verified_at) sendAlreadyRegisteredEmail(existing); else sendVerificationEmail(existing);
+    }
+    audit(existing.id, 'user.register_existing', '', sec.anonymizeIp(ip));
+  } else {
     const r = db.prepare("INSERT INTO users (email, name, pass_hash, role, consent_version, consent_at) VALUES (?,?,?,'citizen',?, datetime('now'))")
       .run(email, name, hash, cfg.consentVersion);
-    audit(Number(r.lastInsertRowid), 'user.register', '', sec.anonymizeIp(ip));
-    createSession(ctx.res, Number(r.lastInsertRowid));
-    json(ctx.res, 201, { ok: true });
-  } catch (e) {
-    if (String(e.message).includes('UNIQUE')) throw new HttpError(409, 'Účet s týmto e-mailom už existuje. Skúste sa prihlásiť.');
-    throw e;
+    const id = Number(r.lastInsertRowid);
+    verifyMailLimiter.hit(email);
+    sendVerificationEmail({ id, email, name });
+    audit(id, 'user.register', '', sec.anonymizeIp(ip));
   }
+  json(ctx.res, 201, { ok: true, verify: true });
+});
+
+route('POST', '/api/auth/verify', { csrf: false }, async (ctx) => {
+  const token = String((await readJson(ctx.req)).token || '').slice(0, 100);
+  const t = db.prepare("SELECT token_hash, user_id FROM email_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > datetime('now')").get(sec.sha256(token));
+  if (!t) throw new HttpError(400, 'Odkaz je neplatný, už bol použitý alebo vypršal. Ak ste adresu už potvrdili, prihláste sa. Inak si na stránke prihlásenia dajte poslať nový odkaz.');
+  db.exec('BEGIN');
+  try {
+    db.prepare("UPDATE email_tokens SET used_at = datetime('now') WHERE token_hash = ?").run(t.token_hash);
+    db.prepare("DELETE FROM email_tokens WHERE user_id = ? AND used_at IS NULL").run(t.user_id);
+    db.prepare("UPDATE users SET email_verified_at = COALESCE(email_verified_at, datetime('now')) WHERE id = ?").run(t.user_id);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  audit(t.user_id, 'user.email_verified');
+  json(ctx.res, 200, { ok: true });
+});
+
+route('POST', '/api/auth/verify/resend', { csrf: false }, async (ctx) => {
+  const email = sec.cleanText((await readJson(ctx.req)).email, 254).toLowerCase();
+  if (!sec.EMAIL_RE.test(email)) throw new HttpError(400, 'Zadajte platný e-mail.');
+  // limit platí pre každú adresu rovnako, či konto existuje alebo nie
+  if (!verifyMailLimiter.hit(email).allowed) throw new HttpError(429, 'Odkaz sme na túto adresu poslali už 3-krát za poslednú hodinu. Skúste to neskôr.');
+  const u = db.prepare("SELECT id, email, name FROM users WHERE email = ? AND email_verified_at IS NULL AND pass_hash <> '!'").get(email);
+  if (u) sendVerificationEmail(u);
+  json(ctx.res, 200, { ok: true });
 });
 
 route('POST', '/api/auth/login', { csrf: false }, async (ctx) => {
@@ -244,6 +319,11 @@ route('POST', '/api/auth/login', { csrf: false }, async (ctx) => {
     throw new HttpError(401, 'Nesprávny e-mail alebo heslo.');
   }
   loginLimiter.reset(ip + '|' + email);
+  if (!u.email_verified_at) {
+    const e = new HttpError(403, 'Najprv potvrďte svoju e-mailovú adresu kliknutím na odkaz, ktorý sme vám poslali. Nevidíte ho? Pozrite sa aj do priečinka Spam alebo si ho dajte poslať znova.');
+    e.code = 'email_unverified';
+    throw e;
+  }
   mfa.afterPassword(ctx, u); // ak má 2FA, vráti výzvu na 2. faktor; inak vytvorí reláciu
 });
 
@@ -270,7 +350,7 @@ route('GET', '/api/account/export', (ctx) => { // čl. 15 a 20 GDPR – prístup
   const data = {
     exportedAt: new Date().toISOString(),
     controller: getSettings().municipality,
-    account: db.prepare('SELECT id, email, name, role, consent_version, consent_at, created_at, last_login_at FROM users WHERE id = ?').get(user.id),
+    account: db.prepare('SELECT id, email, name, role, consent_version, consent_at, email_verified_at, mail_info, created_at, last_login_at FROM users WHERE id = ?').get(user.id),
     activity: db.prepare('SELECT ts, action, detail, ip FROM audit WHERE user_id = ? ORDER BY ts DESC').all(user.id),
     notifications: db.prepare('SELECT title, body, created_at, read_at FROM notifications WHERE user_id = ? ORDER BY id DESC').all(user.id),
     pushDevices: db.prepare('SELECT created_at, last_ok_at FROM push_subscriptions WHERE user_id = ?').all(user.id),
@@ -379,9 +459,11 @@ route('DELETE', '/api/admin/news/:id', (ctx) => {
 
 route('GET', '/api/admin/users', (ctx) => {
   need(ctx, 'admin');
-  json(ctx.res, 200, { users: db.prepare(`SELECT id, email, name, role, department_id, title, council_access, totp_enabled, (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = users.id) passkeys,
-    pass_hash = '!' AS pending_invite, active, created_at, last_login_at, consent_version FROM users ORDER BY created_at DESC`).all(),
-    departments: db.prepare('SELECT id, name FROM departments ORDER BY sort').all() });
+  const users = db.prepare(`SELECT id, email, name, role, title, council_access, totp_enabled, (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = users.id) passkeys,
+    pass_hash = '!' AS pending_invite, active, created_at, last_login_at, consent_version FROM users ORDER BY created_at DESC`).all();
+  const assigned = db.prepare('SELECT user_id, department_id, title FROM user_departments').all();
+  for (const u of users) u.departments = assigned.filter((a) => a.user_id === u.id).map(({ department_id, title }) => ({ department_id, title }));
+  json(ctx.res, 200, { users, departments: db.prepare('SELECT id, name FROM departments ORDER BY sort').all() });
 });
 route('PATCH', '/api/admin/users/:id', async (ctx) => {
   const admin = need(ctx, 'admin'); const b = await readJson(ctx.req); const id = Number(ctx.params.id);
@@ -389,15 +471,46 @@ route('PATCH', '/api/admin/users/:id', async (ctx) => {
   if (id === admin.id) throw new HttpError(400, 'Vlastnú rolu ani stav nemôžete meniť.');
   const role = b.role ?? u.role; const active = b.active === undefined ? u.active : (b.active ? 1 : 0);
   if (!ROLES.includes(role)) throw new HttpError(400, 'Neplatná rola.');
-  const dept = b.department_id === undefined ? u.department_id : (b.department_id ? Number(b.department_id) : null);
-  if (dept && !db.prepare('SELECT 1 FROM departments WHERE id = ?').get(dept)) throw new HttpError(400, 'Neplatné oddelenie.');
-  const title = b.title === undefined ? u.title : sec.cleanText(b.title, 80) || null;
+  const title = b.title === undefined ? u.title : sec.cleanText(b.title, 80) || null; // pozícia mimo oddelení (starosta, poslanec)
   const council = b.council_access === undefined ? u.council_access : (b.council_access ? 1 : 0);
-  db.prepare('UPDATE users SET role = ?, active = ?, department_id = ?, title = ?, council_access = ? WHERE id = ?').run(role, active, dept, title, council, id);
+  db.prepare('UPDATE users SET role = ?, active = ?, title = ?, council_access = ? WHERE id = ?').run(role, active, title, council, id);
   if (council !== u.council_access) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
   if (!active || role !== u.role) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id); // zmena práv = nové prihlásenie
-  audit(admin.id, 'user.update', `#${id} role=${role} active=${active} dept=${dept}`);
+  audit(admin.id, 'user.update', `#${id} role=${role} active=${active}`);
   json(ctx.res, 200, { ok: true });
+});
+
+// Oddelenia zamestnanca a pozícia pri každom z nich. Body: { departments: [{ department_id, title }] } nahradí celé priradenie.
+// Odobratie oddelenia nezruší rezervácie: zamestnanca iba odoberie zo služieb toho oddelenia a vráti budúce termíny na presun.
+route('PUT', '/api/admin/users/:id/departments', async (ctx) => {
+  const admin = need(ctx, 'admin'); const b = await readJson(ctx.req); const id = Number(ctx.params.id);
+  const u = db.prepare('SELECT id, role FROM users WHERE id = ?').get(id); if (!u) throw new HttpError(404, 'Používateľ neexistuje.');
+  if (!Array.isArray(b.departments)) throw new HttpError(400, 'Chýba zoznam oddelení.');
+  const all = new Map(db.prepare('SELECT id, name FROM departments').all().map((d) => [d.id, d.name]));
+  const next = new Map();
+  for (const d of b.departments.slice(0, 50)) {
+    const deptId = Number(d?.department_id);
+    if (!all.has(deptId)) throw new HttpError(400, 'Neplatné oddelenie.');
+    next.set(deptId, sec.cleanText(d.title, 80) || null);
+  }
+  if (next.size && !['employee', 'admin'].includes(u.role)) throw new HttpError(400, 'Oddelenia môže mať iba zamestnanec alebo administrátor.');
+  const before = db.prepare('SELECT department_id FROM user_departments WHERE user_id = ?').all(id).map((r) => r.department_id);
+  const removed = before.filter((d) => !next.has(d));
+  const toReassign = [];
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM user_departments WHERE user_id = ?').run(id);
+    for (const [deptId, title] of next) db.prepare('INSERT INTO user_departments (user_id, department_id, title) VALUES (?,?,?)').run(id, deptId, title);
+    for (const deptId of removed) {
+      db.prepare('DELETE FROM service_staff WHERE user_id = ? AND service_id IN (SELECT id FROM services WHERE department_id = ?)').run(id, deptId);
+      toReassign.push(...db.prepare(`SELECT b.id, b.code, b.date, b.start_min, s.name service, ? department FROM bookings b JOIN services s ON s.id = b.service_id
+        WHERE b.employee_id = ? AND s.department_id = ? AND b.status = 'booked' AND b.date >= ? ORDER BY b.date, b.start_min`).all(all.get(deptId), id, deptId, nowLocal().date));
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  const label = [...next].map(([d, t]) => `${all.get(d)}${t ? ` (${t})` : ''}`).join(', ') || 'žiadne';
+  audit(admin.id, 'user.departments', `#${id}: ${label}${removed.length ? `; odobraté: ${removed.map((d) => all.get(d)).join(', ')}` : ''}`);
+  json(ctx.res, 200, { ok: true, toReassign: toReassign.map((r) => ({ ...r, start: hhmm(r.start_min) })) });
 });
 
 route('GET', '/api/admin/audit', (ctx) => {
@@ -467,13 +580,16 @@ require('./lib/booking')({ route, need, json, HttpError, readJson, db, audit, se
 // ---- priestor Zastupiteľstvo (poslanci, starosta, úrad)
 require('./lib/council')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, checkUpload, notify: queue.notify, ledger, backupsDir: cfg.backupsDir });
 
+// ---- Poslať mail občanom (bez prístupu k ich e-mailovým adresám)
+require('./lib/campaigns')({ route, need, json, HttpError, readJson, db, audit, sec, cfg, mailer, notify: queue.notify, getSettings });
+
 // ---- podnety občanov (aj bez prihlásenia) → priestor Zastupiteľstvo
 require('./lib/podnety')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, ledger, notify: queue.notify, clientIp });
 
 // ---------------------------------------------------------------- statické súbory
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
-const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html' };
+const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html' };
 function serveStatic(req, res, pathname) {
   const rel = PAGES[pathname] || pathname.slice(1);
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
@@ -515,7 +631,7 @@ const server = http.createServer(async (req, res) => {
     const status = e.status || 500;
     if (status >= 500) console.error(e);
     if (res.headersSent) return res.end();
-    json(res, status, { error: status >= 500 && !e.status ? 'Interná chyba servera.' : e.message });
+    json(res, status, { error: status >= 500 && !e.status ? 'Interná chyba servera.' : e.message, ...(e.code && e.status ? { code: e.code } : {}) });
   }
 });
 server.requestTimeout = 120_000;
@@ -531,7 +647,7 @@ async function bootstrap() {
   if (!db.prepare("SELECT 1 FROM users WHERE role = 'admin'").get()) {
     const email = process.env.ADMIN_EMAIL || 'admin@ruskov.local';
     const pw = process.env.ADMIN_PASSWORD || sec.randomToken(12);
-    db.prepare("INSERT INTO users (email, name, pass_hash, role, consent_version, consent_at) VALUES (?,?,?,'admin',?, datetime('now'))")
+    db.prepare("INSERT INTO users (email, name, pass_hash, role, consent_version, consent_at, email_verified_at) VALUES (?,?,?,'admin',?, datetime('now'), datetime('now'))")
       .run(email, 'Administrátor', await sec.hashPassword(pw), cfg.consentVersion);
     console.log('\n  ┌─ Vytvorený prvý administrátor ───────────────────────');
     console.log(`  │ e-mail: ${email}`);
@@ -541,6 +657,8 @@ async function bootstrap() {
   const imported = ledger.importExisting();
   if (imported) console.log(`  Register Zastupiteľstva: zapísaných ${imported} existujúcich záznamov.`);
   backup.scheduleDaily(db, cfg.backupTime, (a, d) => audit(null, a, d));
+  mailer.start();
+  deleteUnverifiedAccounts(); setInterval(deleteUnverifiedAccounts, 3600e3).unref();
   // denná kontrola celistvosti registra; pri nezhode upozorní starostu a administrátorov
   const verifyLedger = () => {
     const r = ledger.verify(cfg.backupsDir);

@@ -18,7 +18,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   S.from = NOW.date;
 
   // Obnova rozpracovanej rezervácie (napr. po prihlásení) alebo parametre z URL
-  let draft = null; try { draft = JSON.parse(sessionStorage.getItem('booking-draft') || 'null'); sessionStorage.removeItem('booking-draft'); } catch {}
+  const draft = BookingDraft.take();
   const p = new URLSearchParams(location.search);
   if (draft) Object.assign(S, draft);
   else if (p.get('service') && SERVICES.has(+p.get('service'))) { S.serviceId = +p.get('service'); S.deptId = SERVICES.get(S.serviceId).dept.id; }
@@ -230,7 +230,7 @@ function renderConfirm(body) {
       : `<p class="small">Na dokončenie sa prihláste. Vybraný termín si zapamätáme.</p><div class="chips"><button class="btn btn-primary" type="button" data-login="">Prihlásiť sa a dokončiť</button><button class="btn btn-ghost" type="button" data-login="#registracia">Nemám konto – registrovať</button></div>`}`;
   $('#b-note', body).addEventListener('input', (e) => { S.note = e.target.value; });
   $$('[data-login]', body).forEach((b) => b.addEventListener('click', () => {
-    try { sessionStorage.setItem('booking-draft', JSON.stringify(S)); } catch {}
+    BookingDraft.save(S);
     location.href = '/prihlasenie?next=/objednat' + b.dataset.login;
   }));
   $('#b-confirm', body)?.addEventListener('click', async (e) => {

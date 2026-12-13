@@ -48,6 +48,31 @@ const fmtNum = (n) => new Intl.NumberFormat('sk-SK').format(n);
 
 const session = { user: null, csrf: null, restricted: false };
 // kam patrí používateľ po prihlásení podľa roly
+// Rozpracovaná rezervácia počas prihlásenia alebo registrácie.
+// sessionStorage drží celý výber v tejto karte. Odkaz na overenie e-mailu sa však otvorí v novej karte,
+// preto sa výber uloží aj do localStorage – bez poznámky (môže obsahovať osobné údaje) a najviac na 24 h (platnosť odkazu).
+const BookingDraft = {
+  KEY: 'booking-draft', TTL: 24 * 3600e3,
+  save(state) {
+    try {
+      sessionStorage.setItem(this.KEY, JSON.stringify(state));
+      localStorage.setItem(this.KEY, JSON.stringify({ ...state, note: '', savedAt: Date.now() }));
+    } catch { /* úložisko môže byť vypnuté */ }
+  },
+  stored() {
+    try { const d = JSON.parse(localStorage.getItem(this.KEY) || 'null'); return d && Date.now() - d.savedAt < this.TTL ? d : null; } catch { return null; }
+  },
+  pending() { return !!this.stored(); },
+  // vráti výber (najprv z tejto karty) a obe kópie zmaže
+  take() {
+    let d = null;
+    try { d = JSON.parse(sessionStorage.getItem(this.KEY) || 'null'); } catch { /* poškodený záznam */ }
+    d = d || this.stored();
+    try { sessionStorage.removeItem(this.KEY); localStorage.removeItem(this.KEY); } catch { /* nič */ }
+    if (d) delete d.savedAt;
+    return d;
+  },
+};
 const homeFor = (u) => (session.restricted ? '/zabezpecenie' : ['mayor', 'deputy'].includes(u.role) ? '/zastupitelstvo' : u.role === 'citizen' ? '/ucet' : '/admin');
 const initials = (n) => String(n).replace(/\(.*?\)|Ing\.|Mgr\.|Bc\.|JUDr\.|PhDr\./g, '').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 const avatar = (p, cls = '') => `<span class="avatar av-${p.id % 6} ${cls}" aria-hidden="true">${h(initials(p.name))}</span>`;
@@ -73,7 +98,7 @@ async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
   else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   const res = await fetch(path, opts);
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
-  if (!res.ok) throw new Error(data?.error || `Chyba ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data?.error || `Chyba ${res.status}`), { status: res.status, code: data?.code });
   return data;
 }
 async function loadSession() {

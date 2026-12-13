@@ -10,7 +10,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!session.user.council) { $('#council-main').innerHTML = '<div class="empty">Tento priestor je určený poslancom, starostovi a poverenému úradu.</div>'; return; }
   const m = await api('/api/council/members'); C.members = m.members; C.categories = m.categories;
   api('/api/council/podnety').then((r) => { const n = r.podnety.filter((p) => p.status === 'prijaty').length; $('#podnety-count').hidden = !n; $('#podnety-count').textContent = n; }).catch(() => {});
-  $$('.council-head [data-view]').forEach((b) => b.addEventListener('click', () => go(b.dataset.view)));
+  if (session.user.role === 'mayor') { const a = document.createElement('a'); a.href = '/admin#mail'; a.className = 'btn btn-ghost btn-sm'; a.textContent = 'Poslať mail občanom'; $('.council-head .seg').after(a); }
+  $('.council-head [data-view]').forEach((b) => b.addEventListener('click', () => go(b.dataset.view)));
   route(); addEventListener('hashchange', route);
   setInterval(() => { if (!document.hidden && C.view === 'threads') refresh(); }, 20_000);
 });

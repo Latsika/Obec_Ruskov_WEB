@@ -36,10 +36,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btn = $('button[type=submit]', form); btn.disabled = true;
     try { await fn(); } catch (ex) { showErr(ex.message); } finally { btn.disabled = false; }
   });
+  // Overenie e-mailu: po registrácii alebo pri prihlásení s nepotvrdenou adresou
+  let verifyEmail = '';
+  const showVerify = (email, title, text) => {
+    verifyEmail = email;
+    $$('form').forEach((f) => { f.hidden = true; }); $('.tabs').hidden = true; showErr('');
+    $('#verify-title').textContent = title; $('#verify-text').textContent = text;
+    $('#verify-status').hidden = true; $('#verify-box').hidden = false;
+  };
+  $('#verify-resend').addEventListener('click', async (e) => {
+    const btn = e.currentTarget; btn.disabled = true; const st = $('#verify-status');
+    try {
+      await api('/api/auth/verify/resend', { method: 'POST', body: { email: verifyEmail } });
+      st.textContent = `Nový odkaz sme poslali na ${verifyEmail}.`;
+    } catch (ex) { st.textContent = ex.message; }
+    st.hidden = false; btn.disabled = false;
+  });
+
   let mfaToken = null;
   const done = (r) => { location.href = r.setup2fa ? '/zabezpecenie' : home(r.role); };
   submit($('#login-form'), async () => {
-    const r = await api('/api/auth/login', { method: 'POST', body: { email: $('#l-email').value, password: $('#l-pass').value } });
+    const email = $('#l-email').value.trim();
+    let r;
+    try {
+      r = await api('/api/auth/login', { method: 'POST', body: { email, password: $('#l-pass').value } });
+    } catch (ex) {
+      if (ex.code !== 'email_unverified') throw ex;
+      return showVerify(email, 'Potvrďte svoj e-mail', ex.message);
+    }
     if (!r.mfa) return done(r);
     // 2. krok – dvojfaktorové overenie
     mfaToken = r.token;
@@ -71,7 +95,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   submit($('#register-form'), async () => {
     if (!$('#r-consent').checked) throw new Error('Pre vytvorenie konta potvrďte oboznámenie so spracúvaním údajov.');
-    await api('/api/auth/register', { method: 'POST', body: { name: $('#r-name').value, email: $('#r-email').value, password: $('#r-pass').value, consent: true } });
-    location.href = next || '/ucet';
+    const email = $('#r-email').value.trim();
+    await api('/api/auth/register', { method: 'POST', body: { name: $('#r-name').value, email, password: $('#r-pass').value, consent: true } });
+    showVerify(email, 'Skontrolujte svoj e-mail', `Na adresu ${email} sme poslali odkaz na overenie. Kliknite naň a potom sa prihláste. Kým adresu nepotvrdíte, prihlásenie nie je možné.`);
   });
 });

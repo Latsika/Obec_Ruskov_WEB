@@ -7,6 +7,7 @@ const TABS = [
   ['overview', 'Prehľad', 'grid', ['admin', 'editor']],
   ['documents', 'Dokumenty', 'doc', ['admin', 'editor']],
   ['news', 'Aktuality', 'news', ['admin', 'editor']],
+  ['mail', 'Poslať mail', 'bell', ['admin', 'employee', 'editor', 'mayor']],
   ['users', 'Používatelia a role', 'users', ['admin']],
   ['cameras', 'Kamery a doprava', 'cam', ['admin']],
   ['backups', 'Zálohy', 'db', ['admin']],
@@ -22,8 +23,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!u) { location.replace('/prihlasenie'); return; }
   if (session.restricted) { location.replace('/zabezpecenie'); return; }
   if (u.role === 'citizen') { location.replace('/ucet'); return; }
-  if (['mayor', 'deputy'].includes(u.role)) { location.replace('/zastupitelstvo'); return; }
-  const lead = document.createElement('div'); lead.className = 'small muted'; lead.textContent = `${u.name} · ${{ admin: 'administrátor', editor: 'redaktor', employee: 'zamestnanec' }[u.role]}${u.title ? ' · ' + u.title : ''}`;
+  if (u.role === 'deputy') { location.replace('/zastupitelstvo'); return; } // starosta má v administrácii iba Poslať mail
+  const lead = document.createElement('div'); lead.className = 'small muted'; lead.textContent = `${u.name} · ${{ admin: 'administrátor', editor: 'redaktor', employee: 'zamestnanec', mayor: 'starosta' }[u.role]}${u.title ? ' · ' + u.title : ''}`;
   CATS = (await api('/api/settings')).categories;
   const tabs = TABS.filter((t) => t[3].includes(u.role));
   $('#admin-nav').innerHTML = tabs.map(([id, label, icon]) => `<button role="tab" data-tab="${id}" aria-selected="false">${I[icon]}${label}</button>`).join('')
@@ -124,37 +125,66 @@ const VIEWS = {
   async users() {
     const { users, departments } = await api('/api/admin/users');
     const roleSel = (u) => `<select data-role="${u.id}" aria-label="Rola" ${u.id === session.user.id ? 'disabled' : ''}>${[['citizen', 'Občan'], ['employee', 'Zamestnanec'], ['editor', 'Redaktor'], ['deputy', 'Poslanec'], ['mayor', 'Starosta'], ['admin', 'Administrátor']].map(([v, t]) => `<option value="${v}" ${u.role === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
-    const deptSel = (u) => ['employee', 'admin'].includes(u.role) ? `<select data-dept="${u.id}" aria-label="Oddelenie"><option value="">— bez oddelenia —</option>${departments.map((d) => `<option value="${d.id}" ${u.department_id === d.id ? 'selected' : ''}>${h(d.name)}</option>`).join('')}</select>` : '<span class="muted">—</span>';
-    const titleIn = (u) => ['employee', 'admin'].includes(u.role) ? `<input data-title="${u.id}" value="${h(u.title || '')}" placeholder="napr. matrikárka" aria-label="Pozícia">` : '';
+    // Zamestnanec a admin môžu mať viac oddelení, pozícia je pri každom oddelení. Ostatní majú iba všeobecnú pozíciu.
+    const isStaffRole = (u) => ['employee', 'admin'].includes(u.role);
+    const deptName = (id) => departments.find((d) => d.id === id)?.name || '?';
+    const deptCell = (u) => isStaffRole(u)
+      ? `${u.departments.map((d) => `<div>${h(deptName(d.department_id))}${d.title ? ` <small class="muted">· ${h(d.title)}</small>` : ''}</div>`).join('') || '<span class="muted">bez oddelenia</span>'}
+         <button class="btn btn-ghost btn-sm" data-depts="${u.id}">Upraviť oddelenia</button>`
+      : `<input data-title="${u.id}" value="${h(u.title || '')}" placeholder="napr. poslanec OZ" aria-label="Pozícia">`;
     main().innerHTML = `<h1>Používatelia a role</h1>
       <form class="panel" id="inv-form"><h3>Pozvať poslanca, starostu alebo zamestnanca</h3>
         <p class="small muted">Vytvorí účet a aktivačný odkaz platný 72 hodín. Odkaz pošlite osobe e-mailom (súkromným alebo obecným) alebo SMS. Pri aktivácii si nastaví heslo a povinné dvojfaktorové overenie (odtlačok/Face ID alebo aplikácia). Pre existujúci e-mail vygeneruje nový aktivačný odkaz (obnova prístupu).</p>
         <div class="form-grid"><div class="field"><label for="iv-name">Meno a priezvisko</label><input id="iv-name"></div><div class="field"><label for="iv-email">E-mail</label><input id="iv-email" type="email" required></div>
           <div class="field"><label for="iv-role">Rola</label><select id="iv-role"><option value="deputy">Poslanec</option><option value="mayor">Starosta</option><option value="employee">Zamestnanec</option><option value="editor">Redaktor</option><option value="admin">Administrátor</option></select></div>
+          <div class="field" id="iv-dept-field" hidden><label for="iv-dept">Oddelenie</label><select id="iv-dept"><option value="">— bez oddelenia —</option>${departments.map((d) => `<option value="${d.id}">${h(d.name)}</option>`).join('')}</select><p class="hint">Ďalšie oddelenia pridáte tlačidlom Upraviť oddelenia.</p></div>
           <div class="field"><label for="iv-title">Pozícia</label><input id="iv-title" placeholder="poslanec OZ"></div></div>
         <div class="field"><label class="check"><input type="checkbox" id="iv-council"> Prístup do priestoru Zastupiteľstvo (pre zamestnancov úradu)</label></div>
         <button class="btn btn-primary">Vytvoriť pozvánku</button><pre class="mono" id="iv-out" hidden></pre></form>
-      <p class="muted block-sm"><strong>Poslanec</strong> a <strong>Starosta</strong> – priestor Zastupiteľstvo, povinné 2FA. <strong>Občan</strong> – objednávky, dokumenty pre občanov, vlastné konto. <strong>Zamestnanec</strong> – kalendár, služby a pracovný čas <em>iba na svojom oddelení</em>. <strong>Redaktor</strong> – dokumenty a aktuality. <strong>Administrátor</strong> – všetko. Zmena roly odhlási používateľa zo všetkých zariadení.</p>
-      <div class="table-wrap"><table class="table"><thead><tr><th>Meno</th><th>E-mail</th><th>Rola</th><th>Oddelenie</th><th>Pozícia</th><th>Zastup.</th><th>2FA</th><th>Stav</th><th>Registrácia</th><th>Posledné prihlásenie</th></tr></thead><tbody>
-      ${users.map((u) => `<tr><td>${h(u.name)}</td><td>${h(u.email)}</td><td>${roleSel(u)}</td><td>${deptSel(u)}</td><td>${titleIn(u)}</td>
+      <p class="muted block-sm"><strong>Poslanec</strong> a <strong>Starosta</strong> – priestor Zastupiteľstvo, povinné 2FA. <strong>Občan</strong> – objednávky, dokumenty pre občanov, vlastné konto. <strong>Zamestnanec</strong> – kalendár, služby a pracovný čas <em>iba na svojich oddeleniach</em> (môže ich mať viac). <strong>Redaktor</strong> – dokumenty a aktuality. <strong>Administrátor</strong> – všetko. Zmena roly odhlási používateľa zo všetkých zariadení.</p>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Meno</th><th>E-mail</th><th>Rola</th><th>Oddelenia a pozícia</th><th>Zastup.</th><th>2FA</th><th>Stav</th><th>Registrácia</th><th>Posledné prihlásenie</th></tr></thead><tbody>
+      ${users.map((u) => `<tr><td>${h(u.name)}</td><td>${h(u.email)}</td><td>${roleSel(u)}</td><td>${deptCell(u)}</td>
         <td>${['admin', 'mayor', 'deputy'].includes(u.role) ? '<span class="ok">áno</span>' : `<input type="checkbox" data-council="${u.id}" ${u.council_access ? 'checked' : ''} aria-label="Prístup do Zastupiteľstva">`}</td>
         <td>${u.pending_invite ? '<span class="badge soon">čaká na aktiváciu</span>' : u.totp_enabled || u.passkeys ? `<span class="ok">${[u.passkeys ? `🔑 ${u.passkeys}` : '', u.totp_enabled ? '📱' : ''].join(' ')}</span>${u.id !== session.user.id ? ` <button class="btn btn-ghost btn-sm" data-reset="${u.id}">Reset</button>` : ''}` : (['admin', 'mayor', 'deputy'].includes(u.role) || u.council_access ? '<span class="bad">chýba!</span>' : '<span class="muted">—</span>')}</td>
         <td>${u.id === session.user.id ? '<span class="ok">vy</span>' : `<button class="btn btn-sm ${u.active ? 'btn-ghost' : 'btn-danger'}" data-active="${u.id}" data-v="${u.active ? 0 : 1}">${u.active ? 'Aktívny – zablokovať' : 'Zablokovaný – povoliť'}</button>`}</td>
         <td>${fmtDate(u.created_at)}</td><td>${u.last_login_at ? fmtDate(u.last_login_at) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
     main().addEventListener('change', guard(async (e) => {
       const t = e.target;
-      if (t.dataset.role) { await api('/api/admin/users/' + t.dataset.role, { method: 'PATCH', body: { role: t.value } }); toast(t.value === 'employee' ? 'Rola zmenená. Teraz priraďte oddelenie.' : 'Rola zmenená.'); show('users'); }
-      if (t.dataset.dept) { await api('/api/admin/users/' + t.dataset.dept, { method: 'PATCH', body: { department_id: t.value || null } }); toast('Oddelenie uložené.'); }
+      if (t.dataset.role) { await api('/api/admin/users/' + t.dataset.role, { method: 'PATCH', body: { role: t.value } }); toast(t.value === 'employee' ? 'Rola zmenená. Teraz priraďte oddelenia.' : 'Rola zmenená.'); show('users'); }
       if (t.dataset.title) { await api('/api/admin/users/' + t.dataset.title, { method: 'PATCH', body: { title: t.value } }); toast('Pozícia uložená.'); }
       if (t.dataset.council) { await api('/api/admin/users/' + t.dataset.council, { method: 'PATCH', body: { council_access: t.checked } }); toast(t.checked ? 'Prístup udelený – pri ďalšom prihlásení musí mať 2FA.' : 'Prístup odobratý.'); show('users'); }
     }));
+    // oddelenie majú iba zamestnanci a administrátori (rovnako ako na serveri)
+    const hasDept = () => ['employee', 'admin'].includes($('#iv-role').value);
+    $('#iv-role').addEventListener('change', () => { $('#iv-dept-field').hidden = !hasDept(); $('#iv-title').placeholder = hasDept() ? 'matrikárka' : 'poslanec OZ'; });
     $('#inv-form').addEventListener('submit', guard(async () => {
-      const r = await api('/api/admin/invites', { method: 'POST', body: { name: $('#iv-name').value, email: $('#iv-email').value, role: $('#iv-role').value, title: $('#iv-title').value, council_access: $('#iv-council').checked } });
+      const r = await api('/api/admin/invites', { method: 'POST', body: { name: $('#iv-name').value, email: $('#iv-email').value, role: $('#iv-role').value, department_id: hasDept() ? Number($('#iv-dept').value) || null : null, title: $('#iv-title').value, council_access: $('#iv-council').checked } });
       const out = $('#iv-out'); out.hidden = false;
       out.textContent = `Aktivačný odkaz pre ${r.user.name} (${r.user.email}), platí ${r.expires}:\n\n${r.link}\n\nOdkaz je jednorazový. Pošlite ho iba tejto osobe.`;
       navigator.clipboard?.writeText(r.link).then(() => toast('Odkaz skopírovaný do schránky.'), () => {});
     }));
+    // Okno „Oddelenia“: zaškrtnuté oddelenia a pozícia pri každom. Po uložení ukáže termíny, ktoré treba presunúť na kolegu.
+    const departmentsDialog = (u) => {
+      const has = new Map(u.departments.map((d) => [d.department_id, d.title || '']));
+      const d = openDialog(`<div class="dialog-head"><h3>Oddelenia – ${h(u.name)}</h3><button class="icon-btn" data-close aria-label="Zavrieť">✕</button></div>
+        <form class="dialog-body" id="ud-form"><p class="small muted">Zamestnanec vidí kalendár, rad a služby všetkých zaškrtnutých oddelení. Pracovný čas má jeden, takže sa termíny neprekrývajú.</p>
+          ${departments.map((dp) => `<div class="field"><label class="check"><input type="checkbox" data-ud="${dp.id}" ${has.has(dp.id) ? 'checked' : ''}> ${h(dp.name)}</label>
+            <input data-ud-title="${dp.id}" value="${h(has.get(dp.id) || '')}" placeholder="pozícia, napr. matrikárka" aria-label="Pozícia – ${h(dp.name)}" ${has.has(dp.id) ? '' : 'disabled'}></div>`).join('')}
+          <button class="btn btn-primary">Uložiť oddelenia</button></form>`);
+      d.addEventListener('change', (e) => { const id = e.target.dataset.ud; if (id) $(`[data-ud-title="${id}"]`, d).disabled = !e.target.checked; });
+      $('#ud-form', d).addEventListener('submit', guard(async () => {
+        const body = { departments: $$('[data-ud]', d).filter((c) => c.checked).map((c) => ({ department_id: +c.dataset.ud, title: $(`[data-ud-title="${c.dataset.ud}"]`, d).value })) };
+        const r = await api(`/api/admin/users/${u.id}/departments`, { method: 'PUT', body });
+        if (!r.toReassign.length) { d.close(); toast('Oddelenia uložené.'); show('users'); return; }
+        $('.dialog-body', d).outerHTML = `<div class="dialog-body"><div class="notice">${I.info}<div><strong>Oddelenia uložené.</strong> ${h(u.name)} už nevybavuje služby odobratých oddelení, no tieto budúce termíny ostali zapísané na neho. Presuňte ich na kolegu (v kalendári ich zrušte a zapíšte znova) alebo ich vybaví on:</div></div>
+          <ul class="block-sm">${r.toReassign.map((b) => `<li>${h(fmtDay(b.date))} ${h(b.start)} – ${h(b.service)} <small class="muted">(${h(b.department)}, ${h(b.code)})</small></li>`).join('')}</ul></div>`;
+        d.addEventListener('close', () => show('users'));
+      }));
+    };
+
     main().addEventListener('click', guard(async (e) => {
+      const dp = e.target.closest('[data-depts]');
+      if (dp) { departmentsDialog(users.find((x) => x.id === +dp.dataset.depts)); return; }
       const rs = e.target.closest('[data-reset]');
       if (rs && confirm('Zrušiť používateľovi všetky 2FA zariadenia? Pri ďalšom prihlásení si ich musí nastaviť znova.')) { await api(`/api/admin/users/${rs.dataset.reset}/reset-mfa`, { method: 'POST' }); toast('2FA zresetované.'); show('users'); return; }
       const b = e.target.closest('[data-active]'); if (!b) return;

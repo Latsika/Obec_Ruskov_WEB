@@ -12,7 +12,7 @@
     "backup": "node -e \"process.removeAllListeners('warning');const{db}=require('./lib/db');const r=require('./lib/backup').createBackup(db,'cli');console.log('Záloha',r.id,'–',r.files.length,'súborov')\"",
     "restore": "node scripts/restore.js",
     "reset": "node -e \"require('fs').rmSync('data',{recursive:true,force:true});console.log('Dáta zmazané (vrátane záloh).')\"",
-    "test": "node test/webpush.test.js && node test/totp.test.js && node test/api.test.js",
+    "test": "node test/webpush.test.js && node test/totp.test.js && node test/mailer.test.js && node test/api.test.js",
     "reset-admin": "node scripts/reset-admin.js"
   }
 }
