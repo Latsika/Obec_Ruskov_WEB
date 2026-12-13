@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Podať podnet – Obec Ruskov</title>
+  <meta name="description" content="Podajte podnet obci Ruskov aj bez prihlásenia – výtlk, nesvietiaca lampa, čierna skládka alebo návrh pre zastupiteľstvo.">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/img/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/common.js" defer></script>
+  <script src="/js/podnet.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#obsah">Preskočiť na obsah</a>
+<header id="site-header"></header>
+<main class="wrap" id="obsah">
+  <div class="book-head">
+    <span class="kicker">Podnety občanov</span>
+    <h1>Dajte obci vedieť.</h1>
+    <p class="muted">Výtlk, nesvietiaca lampa, čierna skládka alebo nápad pre zastupiteľstvo. Prihlásenie netreba – podnet môžete podať aj anonymne.</p>
+  </div>
+  <div class="podnet-grid">
+    <section class="panel" id="podnet-box">
+      <form id="podnet-form" novalidate>
+        <div class="form-error" id="pf-error" role="alert" hidden></div>
+        <div class="field"><label>Čoho sa podnet týka</label><div class="chips" id="pf-cats" role="radiogroup" aria-label="Kategória"></div></div>
+        <div class="field"><label for="pf-subject">Predmet</label><input id="pf-subject" maxlength="160" required placeholder="napr. Nesvieti lampa pri kostole"></div>
+        <div class="field"><label for="pf-body">Popis</label><textarea id="pf-body" rows="5" maxlength="5000" required placeholder="Čo sa deje, odkedy, prípadne čo navrhujete."></textarea><p class="hint"><span id="pf-count">0</span> / 5000</p></div>
+        <div class="field"><label for="pf-location">Miesto <span class="muted">(nepovinné)</span></label><input id="pf-location" maxlength="200" placeholder="ulica, číslo domu alebo popis miesta"></div>
+        <div class="field"><label for="pf-file">Fotka alebo PDF <span class="muted">(nepovinné, max. 10 MB)</span></label><input type="file" id="pf-file" accept=".jpg,.jpeg,.png,.pdf" capture="environment"><p class="hint">Z fotky automaticky odstránime GPS polohu a údaje o telefóne.</p></div>
+        <div class="hp" aria-hidden="true"><label for="pf-website">Webová stránka</label><input id="pf-website" name="website" tabindex="-1" autocomplete="off"></div>
+        <details class="field" id="pf-contact-box"><summary><strong>Chcem dostať odpoveď</strong> <span class="muted">(nepovinné)</span></summary>
+          <div class="form-grid block-sm"><div class="field"><label for="pf-name">Meno</label><input id="pf-name" autocomplete="name" maxlength="120"></div>
+          <div class="field"><label for="pf-email">E-mail</label><input id="pf-email" type="email" autocomplete="email"></div>
+          <div class="field"><label for="pf-phone">Telefón</label><input id="pf-phone" type="tel" autocomplete="tel" maxlength="30"></div></div>
+          <label class="check"><input type="checkbox" id="pf-consent"> <span>Súhlasím so spracovaním kontaktu na účel vybavenia podnetu. Kontakt vidí iba starosta a obecný úrad, nie poslanci ani verejnosť.</span></label>
+        </details>
+        <label class="check field" id="pf-anon-wrap" hidden><input type="checkbox" id="pf-anon"> <span>Podať anonymne (nepripojiť moje konto)</span></label>
+        <button class="btn btn-primary" type="submit" id="pf-submit">Odoslať podnet</button>
+      </form>
+    </section>
+    <aside class="stack">
+      <section class="panel stack">
+        <h3>Sledovať podnet</h3>
+        <form class="stack" id="track-form">
+          <div class="field"><label for="tr-code">Kód podnetu</label><input id="tr-code" placeholder="PN-2026-0001" autocomplete="off"></div>
+          <div class="field"><label for="tr-key">Kľúč</label><input id="tr-key" autocomplete="off"></div>
+          <button class="btn btn-ghost" type="submit">Zobraziť stav</button>
+        </form>
+        <div id="track-result"></div>
+      </section>
+      <section class="panel stack small">
+        <h3>Ako to funguje</h3>
+        <ol class="steps"><li>Podnet dostane kód a kľúč – iba vy viete sledovať jeho stav.</li><li>Okamžite ho vidí starosta, obecný úrad a poslanci.</li><li>Každá zmena stavu má odôvodnenie a je zapísaná v nemennom registri – podnet sa nedá zmazať ani prepísať.</li><li>Ak ide o vec pre zastupiteľstvo, zaradí sa ako bod programu zasadnutia.</li></ol>
+        <p class="muted" id="seal"></p>
+      </section>
+    </aside>
+  </div>
+  <div class="block"></div>
+</main>
+<footer id="site-footer"></footer>
+</body>
+</html>

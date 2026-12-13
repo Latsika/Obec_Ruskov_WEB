@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Objednať sa na úrad – Obec Ruskov</title>
+  <meta name="description" content="Online objednávanie na Obecný úrad Ruskov – matrika, stavebný úrad, dane a majetok.">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/img/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/common.js" defer></script>
+  <script src="/js/booking.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#obsah">Preskočiť na obsah</a>
+<header id="site-header"></header>
+<main class="wrap" id="obsah">
+  <div class="book-head">
+    <span class="kicker">Objednávanie na obecný úrad</span>
+    <h1>Príďte na úrad bez čakania.</h1>
+    <p class="muted">Vyberte si, ako chcete hľadať termín. Rezerváciu dostanete s kódom a môžete si ju pridať do kalendára.</p>
+  </div>
+  <div class="modes" role="group" aria-label="Spôsob objednania" id="modes">
+    <button class="mode" data-mode="service" aria-pressed="true"><span data-icon="list"></span><span><b>Podľa služby</b><small>Viem, čo potrebujem vybaviť</small></span></button>
+    <button class="mode" data-mode="time" aria-pressed="false"><span data-icon="calendar"></span><span><b>Podľa termínu</b><small>Hodí sa mi konkrétny deň a čas</small></span></button>
+    <button class="mode" data-mode="person" aria-pressed="false"><span data-icon="user"></span><span><b>Ku konkrétnej osobe</b><small>Chcem ísť za konkrétnym úradníkom</small></span></button>
+  </div>
+  <div class="book">
+    <div id="steps" aria-live="polite"></div>
+    <aside class="panel book-summary" id="summary" aria-label="Súhrn rezervácie"></aside>
+  </div>
+  <div class="block"></div>
+</main>
+<footer id="site-footer"></footer>
+</body>
+</html>

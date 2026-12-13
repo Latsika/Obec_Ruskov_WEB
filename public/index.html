@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Obec Ruskov – oficiálny web obce</title>
+  <meta name="description" content="Oficiálna webová stránka obce Ruskov: úradná tabuľa, zmluvy a faktúry, tlačivá, elektronické služby, kamery a doprava v obci.">
+  <meta name="theme-color" content="#1d5a43">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/img/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/common.js" defer></script>
+  <script src="/js/home.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#obsah">Preskočiť na obsah</a>
+<header id="site-header"></header>
+
+<main id="obsah">
+  <!-- HERO -->
+  <section class="hero">
+    <svg class="hero-bg" viewBox="0 0 1440 400" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 260 C 240 200 420 250 640 220 S 1100 160 1440 210 V400 H0Z" fill="var(--green-soft)"/>
+      <path d="M0 310 C 300 270 520 320 800 290 S 1200 250 1440 280 V400 H0Z" fill="var(--bg-2)"/>
+      <g stroke="var(--line)" stroke-width="1.2" fill="none" opacity=".8">
+        <path d="M0 330 C 300 300 520 350 800 320 S 1200 280 1440 310"/><path d="M0 352 C 300 322 520 372 800 342 S 1200 302 1440 332"/><path d="M0 374 C 300 344 520 394 800 364 S 1200 324 1440 354"/>
+      </g>
+    </svg>
+    <div class="wrap hero-grid">
+      <div>
+        <span class="eyebrow"><span class="dot-live"></span> Digitálna obec · pilotná verzia</span>
+        <h1>Ruskov.<br>Obec, ktorá je <em>bližšie k vám.</em></h1>
+        <p class="lead">Všetky dokumenty, zmluvy a služby obce na jednom mieste – prehľadne, bezpečne a dostupne 24 hodín denne. Bez čakania na úrade.</p>
+        <form class="hero-search" role="search" id="hero-search">
+          <span aria-hidden="true" id="hero-search-ico"></span>
+          <label class="visually-hidden" for="hero-q">Čo hľadáte?</label>
+          <input id="hero-q" type="search" placeholder="Čo hľadáte? Napr. daň za psa, rozpočet, VZN…" autocomplete="off">
+          <button class="btn btn-primary" type="submit">Hľadať</button>
+        </form>
+        <div class="chips" aria-label="Rýchle vyhľadávanie">
+          <button class="chip" data-q="Tlačivá">Tlačivá</button>
+          <button class="chip" data-q="VZN">VZN</button>
+          <button class="chip" data-q="Rozpočet">Rozpočet</button>
+          <button class="chip" data-q="Zmluvy">Zmluvy</button>
+          <button class="chip" data-q="Úradná tabuľa">Úradná tabuľa</button>
+        </div>
+        <p class="hero-cta"><a class="btn btn-gold" href="/objednat"><span data-icon="calendar"></span>Objednať sa na úrad</a><span class="muted small">Bez čakania v rade – termín si vyberiete online.</span></p>
+      </div>
+      <aside class="today-card" aria-label="Dnes v obci">
+        <h3><span>Dnes v obci</span><small class="muted" id="today-date"></small></h3>
+        <div class="today-row"><span class="ico" data-icon="clock"></span><div><small>Obecný úrad</small><strong id="today-hours">—</strong></div></div>
+        <div class="today-row"><span class="ico" data-icon="doc"></span><div><small>Najnovší dokument</small><strong id="today-doc">—</strong></div></div>
+        <div class="today-row"><span class="ico" data-icon="car"></span><div><small>Vozidlá dnes na vstupoch do obce</small><strong id="today-traffic">—</strong><svg class="spark" id="today-spark" viewBox="0 0 240 44" preserveAspectRatio="none" aria-hidden="true"></svg></div></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- SLUŽBY -->
+  <section class="block alt" id="sluzby">
+    <div class="wrap">
+      <div class="section-head"><div><span class="kicker">Elektronické služby</span><h2>Vybavte si to z domu</h2></div>
+        <p>Najčastejšie životné situácie na jednom mieste. Ďalšie služby postupne pribúdajú v rámci digitalizácie obce.</p></div>
+      <div class="services">
+        <a class="service" href="/objednat"><span class="badge">Nové</span><span class="ico" data-icon="calendar"></span><h3>Objednať sa na úrad</h3><p>Vyberte si službu, čas alebo konkrétneho úradníka.</p></a>
+        <a class="service" href="#dokumenty" data-cat="Úradná tabuľa"><span class="ico" data-icon="board"></span><h3>Úradná tabuľa</h3><p>Oznámenia, výzvy a verejné vyhlášky.</p></a>
+        <a class="service" href="#dokumenty" data-cat="Tlačivá"><span class="ico" data-icon="doc"></span><h3>Tlačivá a formuláre</h3><p>Žiadosti a priznania na stiahnutie.</p></a>
+        <a class="service" href="#dokumenty" data-cat="VZN"><span class="ico" data-icon="coin"></span><h3>Dane a poplatky</h3><p>Sadzby, VZN a termíny splatnosti.</p></a>
+        <a class="service" href="/prihlasenie"><span class="badge lock">Účet</span><span class="ico" data-icon="bell"></span><h3>Upozornenia</h3><p>Novinky a odstávky priamo do e-mailu.</p></a>
+        <a class="service" href="/podnet"><span class="badge">Nové</span><span class="ico" data-icon="wrench"></span><h3>Podať podnet</h3><p>Výtlk, lampa, skládka či návrh pre zastupiteľstvo – aj anonymne.</p></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ODDELENIA ÚRADU -->
+  <section class="block" id="oddelenia">
+    <span id="matrika" class="anchor"></span><span id="stavebny-urad" class="anchor"></span><span id="dane-majetok" class="anchor"></span>
+    <div class="wrap">
+      <div class="section-head"><div><span class="kicker">Obecný úrad</span><h2>Oddelenia a ich agenda</h2></div>
+        <p>Vyberte oddelenie a pozrite si, čo vybavuje, kto vás obslúži a koľko času si vybavenie vyžiada. Na každú službu sa môžete objednať online.</p></div>
+      <div class="dept-tabs" id="dept-tabs" role="tablist" aria-label="Oddelenia"></div>
+      <div id="dept-panel" role="tabpanel"></div>
+    </div>
+  </section>
+
+  <!-- DOKUMENTY -->
+  <section class="block" id="dokumenty">
+    <div class="wrap">
+      <div class="section-head"><div><span class="kicker">Úradná tabuľa a dokumenty</span><h2>Všetko, čo obec zverejňuje</h2></div>
+        <p>Každý dokument má kontrolný odtlačok SHA-256. Ak sa súbor na serveri zmení, systém ho nevydá – máte istotu, že sťahujete originál.</p></div>
+      <div class="doc-tools">
+        <div class="search"><span data-icon="search"></span><label class="visually-hidden" for="doc-q">Hľadať v dokumentoch</label><input id="doc-q" type="search" placeholder="Hľadať v názve, popise alebo dodávateľovi…"></div>
+        <label class="visually-hidden" for="doc-year">Rok</label><select id="doc-year"><option value="">Všetky roky</option></select>
+      </div>
+      <div class="chips" id="doc-cats" role="group" aria-label="Kategórie"></div>
+      <p class="small muted" id="doc-count" aria-live="polite"></p>
+      <div class="doc-list" id="doc-list"></div>
+    </div>
+  </section>
+
+  <!-- TRANSPARENTNOSŤ -->
+  <section class="block alt" id="transparentnost">
+    <div class="wrap">
+      <div class="section-head"><div><span class="kicker">Otvorená samospráva</span><h2>Transparentnosť v číslach</h2></div>
+        <p>Zmluvy, faktúry a objednávky zverejňujeme podľa zákona o slobodnom prístupe k informáciám. Prehľad sa aktualizuje automaticky pri každom zverejnení.</p></div>
+      <div class="stats">
+        <div class="stat"><span>Zverejnené dokumenty</span><b data-count id="st-total">0</b><span>spolu v archíve</span></div>
+        <div class="stat"><span>Zmluvy</span><b data-count id="st-contracts">0</b><span>s uvedením zmluvnej strany a sumy</span></div>
+        <div class="stat"><span>Faktúry a objednávky</span><b data-count id="st-invoices">0</b><span>evidované v tomto systéme</span></div>
+        <div class="stat"><span>Registrovaní občania</span><b data-count id="st-citizens">0</b><span>s občianskym kontom</span></div>
+      </div>
+      <div class="split">
+        <div class="panel"><h3>Zverejnené výdavky tento rok</h3><p class="small muted">Súčet súm zo zverejnených dokumentov podľa typu.</p><div class="bars" id="spend-bars"></div></div>
+        <div class="panel"><h3>Posledné zmluvy a faktúry</h3><table class="ledger"><thead><tr><th>Dokument</th><th>Zmluvná strana</th><th>Suma</th></tr></thead><tbody id="ledger"></tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- KAMERY -->
+  <section class="block" id="kamery">
+    <div class="wrap">
+      <div class="section-head"><div><span class="kicker">Kamerový systém</span><h2>Obec naživo</h2></div>
+        <p>Verejné kamery zobrazujú prehľadové zábery v nízkom rozlíšení. Kliknutím záber zväčšíte.</p></div>
+      <div class="cams" id="cams"></div>
+      <div class="notice"><span data-icon="info"></span><div><strong>Kamery a ochrana súkromia.</strong> Verejné zábery sú prehľadové a nevidno na nich tváre ani evidenčné čísla. Záznamy uchovávame najviac 15 dní a prístup k nim má len poverená osoba. <a href="/ochrana-udajov#kamery">Viac o spracúvaní</a>.</div></div>
+    </div>
+    <dialog id="cam-dialog"><div class="dialog-head"><h3 id="cam-title">Kamera</h3><button class="icon-btn" id="cam-close" aria-label="Zavrieť">✕</button></div><img id="cam-img" alt=""></dialog>
+  </section>
+
+  <!-- DOPRAVA -->
+  <section class="block alt" id="doprava">
+    <div class="wrap">
+      <div class="section-head"><div><span class="kicker">Pilotný projekt</span><h2>Doprava na vstupoch do obce</h2></div>
+        <div class="seg" role="group" aria-label="Obdobie"><button data-days="7" aria-pressed="true">7 dní</button><button data-days="30" aria-pressed="false">30 dní</button></div></div>
+      <div class="traffic-grid">
+        <div class="panel"><h3>Počet vozidiel za deň</h3><svg class="chart" id="traffic-chart" role="img" aria-label="Graf počtu vozidiel podľa vstupu"></svg><div class="legend" id="traffic-legend"></div></div>
+        <div class="panel"><h3>Súhrn za obdobie</h3><div class="entry-list" id="traffic-entries"></div>
+          <p class="small muted">Kamery počítajú vozidlá priamo v zariadení (edge). Na server sa posielajú iba čísla – žiadne obrázky, žiadne EČV.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DIGITALIZÁCIA -->
+  <section class="block" id="digitalizacia">
+    <div class="wrap">
+      <div class="section-head"><div><span class="kicker">Plán digitalizácie</span><h2>Ako sa Ruskov digitalizuje</h2></div>
+        <p>Budujeme postupne, na jednom bezpečnom základe. Každá fáza stavia na predošlej – bez nutnosti začínať odznova.</p></div>
+      <div class="roadmap">
+        <div class="phase now"><span class="badge">Prebieha</span><h3>Základ</h3><ul><li>Nový web a úradná tabuľa</li><li>Občianske kontá s rolami</li><li>Automatické zálohy 3-2-1</li><li>Zmluvy a faktúry online</li></ul></div>
+        <div class="phase"><span class="badge soon">2027</span><h3>E-služby</h3><ul><li>Prihlásenie eID (slovensko.sk)</li><li>Online žiadosti a podania</li><li>Platby daní a poplatkov</li><li>E-mailové upozornenia</li></ul></div>
+        <div class="phase"><span class="badge soon">2027</span><h3>Bezpečná obec</h3><ul><li>Kamery na všetkých vstupoch</li><li>Anonymné sčítanie dopravy</li><li>Hlásenie porúch s mapou</li><li>Krízové SMS hlásenia</li></ul></div>
+        <div class="phase"><span class="badge soon">2028+</span><h3>Smart obec</h3><ul><li>Otvorené dáta (data.gov.sk)</li><li>Inteligentné osvetlenie</li><li>Senzory odpadu a vody</li><li>Participatívny rozpočet</li></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- AKTUALITY -->
+  <section class="block alt" id="aktuality">
+    <div class="wrap">
+      <div class="section-head"><div><span class="kicker">Aktuality</span><h2>Čo je nové</h2></div><a class="btn btn-ghost" href="/prihlasenie">Odoberať novinky</a></div>
+      <div class="news" id="news"></div>
+    </div>
+  </section>
+</main>
+
+<footer id="site-footer"></footer>
+<div class="tooltip" id="tooltip" role="tooltip"></div>
+</body>
+</html>

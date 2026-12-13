@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aktivácia účtu – Obec Ruskov</title>
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/common.js" defer></script>
+  <script src="/js/activate.js" defer></script>
+</head>
+<body>
+<header id="site-header"></header>
+<main class="auth-main" id="obsah">
+  <div class="auth-card">
+    <span class="kicker">Aktivácia účtu</span>
+    <h1 id="act-title">Vitajte</h1>
+    <div class="form-error" id="act-error" role="alert" hidden></div>
+    <form id="act-form" hidden>
+      <p class="muted" id="act-info"></p>
+      <div class="field"><label for="act-pass">Zvoľte si heslo</label><input id="act-pass" type="password" autocomplete="new-password" minlength="12" required><p class="hint">Aspoň 12 znakov, najlepšie fráza z niekoľkých slov.</p></div>
+      <div class="field"><label class="check"><input type="checkbox" id="act-consent"> <span>Beriem na vedomie <a href="/ochrana-udajov" target="_blank">informácie o spracúvaní osobných údajov</a>.</span></label></div>
+      <button class="btn btn-primary">Aktivovať účet</button>
+      <p class="hint">V ďalšom kroku si nastavíte dvojfaktorové overenie – odtlačok prsta/Face ID alebo aplikáciu s kódmi.</p>
+    </form>
+  </div>
+</main>
+</body>
+</html>

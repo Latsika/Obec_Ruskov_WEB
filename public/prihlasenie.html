@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prihlásenie – Obec Ruskov</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/img/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/common.js" defer></script>
+  <script src="/js/auth.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#obsah">Preskočiť na obsah</a>
+<header id="site-header"></header>
+<main class="auth-wrap" id="obsah">
+  <aside class="auth-side">
+    <div><span class="kicker">Občianske konto</span><h1>Obec vo vašom vrecku.</h1>
+      <p>Jedno konto pre všetky služby obce Ruskov – dnes dokumenty a upozornenia, zajtra elektronické podania a platby.</p></div>
+    <ul>
+      <li><span data-icon="check"></span><span>Dokumenty určené iba pre občanov obce</span></li>
+      <li><span data-icon="check"></span><span>Upozornenia na odstávky a oznamy</span></li>
+      <li><span data-icon="check"></span><span>Vaše údaje kedykoľvek stiahnete alebo vymažete</span></li>
+      <li><span data-icon="shield"></span><span>Heslá šifrované algoritmom scrypt, žiadne sledovanie</span></li>
+      <li><span data-icon="finger"></span><span>Prihlásenie odtlačkom prsta alebo Face ID – bez hesla</span></li>
+    </ul>
+  </aside>
+  <div class="auth-main">
+    <div class="auth-card">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tab-login" aria-selected="true" aria-controls="login-form">Prihlásenie</button>
+        <button role="tab" id="tab-register" aria-selected="false" aria-controls="register-form">Registrácia</button>
+      </div>
+      <div class="form-error" id="form-error" role="alert" hidden></div>
+
+      <form id="login-form" novalidate>
+        <h2>Vitajte späť</h2>
+        <div class="field"><label for="l-email">E-mail</label><input id="l-email" type="email" autocomplete="username" required></div>
+        <div class="field"><label for="l-pass">Heslo</label><div class="pw-wrap"><input id="l-pass" type="password" autocomplete="current-password" required><button type="button" data-toggle="l-pass">Zobraziť</button></div></div>
+        <button class="btn btn-primary" type="submit">Prihlásiť sa</button>
+        <div class="or"><span>alebo</span></div>
+        <button class="btn btn-ghost btn-wide" type="button" id="pk-login"><span data-icon="finger"></span>Prihlásiť sa odtlačkom / Face ID</button>
+        <p class="hint">Poslanci, starosta a úrad sa prihlasujú s dvojfaktorovým overením. Zabudnuté heslo vám obnoví obecný úrad.</p>
+      </form>
+
+      <form id="mfa-form" novalidate hidden>
+        <h2>Overenie totožnosti</h2>
+        <p class="muted">Váš účet je chránený dvojfaktorovým overením.</p>
+        <button class="btn btn-primary btn-wide" type="button" id="mfa-pk" hidden><span data-icon="finger"></span>Potvrdiť odtlačkom / Face ID</button>
+        <div id="mfa-totp" hidden>
+          <div class="field"><label for="mfa-code">6-miestny kód z aplikácie</label><input id="mfa-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123 456"></div>
+          <button class="btn btn-primary" type="submit">Overiť</button>
+        </div>
+        <p class="hint">Stratili ste telefón? Do poľa zadajte jeden zo záložných kódov (v tvare abcd-efgh). <a href="/prihlasenie">Späť</a></p>
+      </form>
+
+      <form id="register-form" novalidate hidden>
+        <h2>Nové konto</h2>
+        <div class="field"><label for="r-name">Meno a priezvisko</label><input id="r-name" autocomplete="name" required></div>
+        <div class="field"><label for="r-email">E-mail</label><input id="r-email" type="email" autocomplete="email" required></div>
+        <div class="field"><label for="r-pass">Heslo</label><div class="pw-wrap"><input id="r-pass" type="password" autocomplete="new-password" minlength="12" required><button type="button" data-toggle="r-pass">Zobraziť</button></div>
+          <div class="strength" aria-hidden="true"><i id="strength"></i></div><p class="hint" id="strength-text">Aspoň 12 znakov. Najlepšie fráza z niekoľkých slov.</p></div>
+        <div class="field"><label class="check"><input type="checkbox" id="r-consent" required><span>Beriem na vedomie <a href="/ochrana-udajov" target="_blank">informácie o spracúvaní osobných údajov</a>. Údaje sa spracúvajú iba na účely konta a môžem ich kedykoľvek vymazať.</span></label></div>
+        <button class="btn btn-primary" type="submit">Vytvoriť konto</button>
+      </form>
+    </div>
+  </div>
+</main>
+</body>
+</html>

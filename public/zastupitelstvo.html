@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zastupiteľstvo – Obec Ruskov</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/img/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/common.js" defer></script>
+  <script src="/js/council.js" defer></script>
+</head>
+<body class="app-body">
+<a class="skip" href="#obsah">Preskočiť na obsah</a>
+<header id="site-header"></header>
+<main class="wrap council" id="obsah">
+  <div class="council-head">
+    <div><span class="kicker">Neverejný priestor · chránený 2FA</span><h1>Zastupiteľstvo</h1></div>
+    <div class="seg" role="tablist" aria-label="Sekcie">
+      <button role="tab" data-view="threads" aria-pressed="true">Diskusie</button>
+      <button role="tab" data-view="meetings" aria-pressed="false">Zasadnutia</button>
+      <button role="tab" data-view="podnety" aria-pressed="false">Podnety <span class="pill" id="podnety-count" hidden></span></button>
+      <button role="tab" data-view="ledger" aria-pressed="false">Záznamy</button>
+      <button role="tab" data-view="members" aria-pressed="false">Členovia</button>
+    </div>
+  </div>
+  <div id="council-main"></div>
+</main>
+</body>
+</html>

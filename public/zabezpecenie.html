@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zabezpečenie účtu – Obec Ruskov</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/img/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/common.js" defer></script>
+  <script src="/js/security.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#obsah">Preskočiť na obsah</a>
+<header id="site-header"></header>
+<main class="wrap block narrow-page" id="obsah">
+  <span class="kicker">Zabezpečenie účtu</span>
+  <h1>Dvojfaktorové overenie</h1>
+  <div id="required-note"></div>
+  <p class="muted">Aj keby niekto získal vaše heslo, bez vášho telefónu sa neprihlási. Vyberte si jeden alebo oba spôsoby.</p>
+  <div class="mfa-grid">
+    <section class="panel stack" id="pk-panel">
+      <div class="mfa-title"><span class="mfa-ico" data-icon="finger"></span><div><h3>Odtlačok prsta / Face ID</h3><small class="muted">Odporúčané · najrýchlejšie a najbezpečnejšie</small></div><span class="badge" id="pk-state"></span></div>
+      <p class="small">Telefón alebo počítač overí, že ste to vy (odtlačok, tvár alebo PIN zariadenia). Potom sa prihlásite jedným dotykom – aj bez hesla. Odtlačok neopúšťa vaše zariadenie.</p>
+      <div id="pk-list" class="stack"></div>
+      <button class="btn btn-primary" id="pk-add"><span data-icon="finger"></span>Pridať toto zariadenie</button>
+      <p class="hint" id="pk-hint"></p>
+    </section>
+    <section class="panel stack" id="totp-panel">
+      <div class="mfa-title"><span class="mfa-ico" data-icon="phone"></span><div><h3>Aplikácia s kódmi</h3><small class="muted">Google / Microsoft Authenticator, Aegis…</small></div><span class="badge" id="totp-state"></span></div>
+      <div id="totp-body"></div>
+    </section>
+  </div>
+  <section class="panel stack block-sm" id="recovery-panel" hidden></section>
+  <section class="panel stack block-sm">
+    <h3>Záložné kódy</h3>
+    <p class="small muted">Jednorazové kódy pre prípad, že stratíte telefón. Zostáva: <strong id="rec-left">–</strong>.</p>
+    <form class="inline" id="rec-form"><div class="field"><label for="rec-pw">Heslo</label><input type="password" id="rec-pw" autocomplete="current-password" required></div><button class="btn btn-ghost">Vygenerovať nové kódy</button></form>
+  </section>
+  <p class="block-sm"><a class="btn btn-ghost" id="continue" href="/">Pokračovať</a></p>
+</main>
+<footer id="site-footer"></footer>
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Môj účet – Obec Ruskov</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/img/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/common.js" defer></script>
+  <script src="/js/account.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#obsah">Preskočiť na obsah</a>
+<header id="site-header"></header>
+<main class="wrap block" id="obsah">
+  <span class="kicker">Občianske konto</span>
+  <h1 id="hello">Dobrý deň</h1>
+  <p class="muted" id="who"></p>
+  <section class="panel stack block-sm" id="terminy">
+    <div class="section-head"><h3>Moje termíny na úrade</h3><a class="btn btn-gold btn-sm" href="/objednat">+ Nová rezervácia</a></div>
+    <div class="stack" id="my-bookings"><p class="muted small">Načítavam…</p></div>
+  </section>
+  <section class="panel stack block-sm" id="upozornenia">
+    <div class="section-head"><h3>Upozornenia na meškanie</h3><span id="push-state" class="badge"></span></div>
+    <p class="small muted">Keď sa vybavovanie pred vami predĺži, pošleme vám upozornenie na mobil či počítač s novým odhadovaným časom – nemusíte čakať na chodbe. Text upozornenia je šifrovaný, poskytovateľ push služby ho nevidí.</p>
+    <div class="chips"><button class="btn btn-primary" id="push-on">Zapnúť upozornenia na tomto zariadení</button><button class="btn btn-ghost" id="push-test" hidden>Poslať skúšobné</button><button class="btn btn-ghost" id="push-off" hidden>Vypnúť na tomto zariadení</button></div>
+    <p class="hint" id="push-hint"></p>
+    <div class="stack" id="notif-list"></div>
+  </section>
+  <div class="split">
+    <section class="panel stack">
+      <h3>Dokumenty pre občanov</h3>
+      <p class="small muted">Tieto dokumenty sú dostupné iba prihláseným občanom.</p>
+      <div class="doc-list" id="citizen-docs"></div>
+    </section>
+    <section class="panel stack">
+      <h3>Zmena hesla</h3>
+      <form id="pw-form">
+        <div class="field"><label for="pw-cur">Súčasné heslo</label><input id="pw-cur" type="password" autocomplete="current-password" required></div>
+        <div class="field"><label for="pw-new">Nové heslo</label><input id="pw-new" type="password" autocomplete="new-password" minlength="12" required><p class="hint">Po zmene sa odhlásia všetky ostatné zariadenia.</p></div>
+        <button class="btn btn-primary">Zmeniť heslo</button>
+      </form>
+    </section>
+  </div>
+  <section class="panel stack" id="gdpr">
+    <h3>Moje údaje (GDPR)</h3>
+    <p class="small muted">Máte právo na prístup k údajom, ich prenos aj výmaz. Uchovávame iba meno, e-mail, čas súhlasu a záznam prihlásení (so skrátenou IP adresou).</p>
+    <div class="chips"><a class="btn btn-ghost" href="/zabezpecenie">Zabezpečenie a odtlačok prsta</a><a class="btn btn-ghost" href="/api/account/export">Stiahnuť moje údaje (JSON)</a><button class="btn btn-ghost" id="logout">Odhlásiť sa</button><button class="btn btn-danger" id="delete">Zrušiť konto a vymazať údaje</button></div>
+  </section>
+</main>
+<dialog id="del-dialog"><form id="del-form" class="block wrap">
+  <h3>Naozaj zrušiť konto?</h3><p class="small muted">Konto a osobné údaje sa nenávratne vymažú. Záznamy v aktivite sa anonymizujú.</p>
+  <div class="field"><label for="del-pw">Potvrďte heslom</label><input id="del-pw" type="password" required></div>
+  <button class="btn btn-danger" type="submit">Vymazať natrvalo</button> <button class="btn btn-ghost" type="button" id="del-cancel">Späť</button>
+</form></dialog>
+<footer id="site-footer"></footer>
+</body>
+</html>

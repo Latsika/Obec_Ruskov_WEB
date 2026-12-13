@@ -1,0 +1,18 @@
+{
+  "name": "obec-ruskov-web",
+  "version": "0.5.0",
+  "private": true,
+  "description": "Web a občiansky portál obce Ruskov – bez externých závislostí",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "backup": "node -e \"process.removeAllListeners('warning');const{db}=require('./lib/db');const r=require('./lib/backup').createBackup(db,'cli');console.log('Záloha',r.id,'–',r.files.length,'súborov')\"",
+    "restore": "node scripts/restore.js",
+    "reset": "node -e \"require('fs').rmSync('data',{recursive:true,force:true});console.log('Dáta zmazané (vrátane záloh).')\"",
+    "test": "node test/webpush.test.js && node test/totp.test.js && node test/api.test.js",
+    "reset-admin": "node scripts/reset-admin.js"
+  }
+}
