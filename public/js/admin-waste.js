@@ -1,8 +1,7 @@
 'use strict';
-// Záložka „Odpady“: nahratie CSV s váženiami (admin, zamestnanec, starosta, zástupca starostu), história nahratí
-// a priradenie nádob občanom (iba admin).
+// Záložka „Odpady“: nahratie CSV s váženiami (admin, zamestnanec, starosta, zástupca starostu) a história nahratí.
+// Nádoby a poplatky sú v admin-bins.js.
 VIEWS.waste = async function () {
-  const isAdmin = session.user.role === 'admin';
   const a = await api('/api/waste/admin');
   const fmtDt = (s) => new Date(s.replace(' ', 'T') + 'Z').toLocaleString('sk-SK');
   main().innerHTML = `<h1>Odpady</h1>
@@ -30,14 +29,7 @@ VIEWS.waste = async function () {
         ${a.imports.map((i) => `<tr><td>${h(fmtDt(i.created_at))}</td><td>${h({ csv: 'CSV', api: 'API firmy', demo: 'ukážka' }[i.source] || i.source)}</td><td>${h(i.filename || '')}</td><td>${h(i.user || '—')}</td><td>${fmtNum(i.rows_new)}</td><td>${fmtNum(i.rows_updated)}</td><td class="${i.rows_rejected ? 'bad' : ''}">${fmtNum(i.rows_rejected)}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">Zatiaľ nič.</div>'}
     </section>
-    ${isAdmin ? `<section class="panel stack">
-      <h3>Nádoby a občania</h3>
-      <p class="small muted">Občan vidí váženia iba tých nádob, ktoré mu tu priradíte. Priradiť sa dá iba konto občana s overeným e-mailom.</p>
-      <form class="inline" id="wb-form"><div class="field"><label for="wb-code">Číslo nádoby</label><input id="wb-code" required maxlength="40" placeholder="RU-0042"></div>
-        <div class="field"><label for="wb-email">E-mail občana</label><input id="wb-email" type="email" required></div><button class="btn btn-primary">Priradiť</button></form>
-      <div class="field"><label for="wb-q">Hľadať nádobu alebo občana</label><input id="wb-q" type="search" placeholder="číslo nádoby, meno alebo e-mail"></div>
-      <div id="wb-list"></div>
-    </section>` : ''}`;
+    ${['admin', 'employee'].includes(session.user.role) ? '<p class="small muted">Nádoby, ich veľkosti, priradenie občanom, ceny a zaplatené sumy sú v záložke <a href="#bins">Nádoby a poplatky</a>.</p>' : ''}`;
 
   $('#wu-form').addEventListener('submit', guard(async () => {
     const file = $('#wu-file').files[0]; if (!file) throw new Error('Vyberte súbor.');
@@ -52,24 +44,4 @@ VIEWS.waste = async function () {
     } finally { $('#wu-btn').disabled = false; }
   }));
 
-  if (!isAdmin) return;
-  const loadBins = async () => {
-    const { bins } = await api('/api/waste/admin?' + new URLSearchParams({ q: $('#wb-q').value }));
-    $('#wb-list').innerHTML = bins.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Nádoba</th><th>Občan</th><th>Posledné váženie</th><th></th></tr></thead><tbody>
-      ${bins.map((b) => `<tr><td class="mono">${h(b.code)}</td><td>${b.name ? `${h(b.name)}<br><small class="muted">${h(b.email)}</small>` : '<span class="muted">nepriradená</span>'}</td><td>${b.last_date ? new Date(b.last_date + 'T12:00:00').toLocaleDateString('sk-SK') : '—'}</td>
-        <td>${b.name ? `<button class="btn btn-ghost btn-sm" data-unassign="${h(b.code)}">Zrušiť priradenie</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
-      ${bins.length === 200 ? '<p class="hint">Zobrazených prvých 200. Spresnite hľadanie.</p>' : ''}` : '<div class="empty">Nič sa nenašlo.</div>';
-  };
-  let t; $('#wb-q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(guard(loadBins), 250); });
-  $('#wb-form').addEventListener('submit', guard(async () => {
-    const code = $('#wb-code').value.trim().toUpperCase();
-    await api('/api/waste/bins/' + encodeURIComponent(code), { method: 'PUT', body: { email: $('#wb-email').value.trim() } });
-    toast(`Nádoba ${code} je priradená.`); $('#wb-form').reset(); $('#wb-q').value = code; loadBins();
-  }));
-  $('#wb-list').addEventListener('click', guard(async (e) => {
-    const b = e.target.closest('[data-unassign]'); if (!b || !confirm(`Zrušiť priradenie nádoby ${b.dataset.unassign}? Občan prestane vidieť jej váženia.`)) return;
-    await api('/api/waste/bins/' + encodeURIComponent(b.dataset.unassign), { method: 'PUT', body: { email: null } });
-    toast('Priradenie zrušené.'); loadBins();
-  }));
-  await loadBins();
 };

@@ -14,12 +14,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const docs = documents.filter((d) => d.visibility === 'citizens');
   $('#citizen-docs').innerHTML = docs.length ? docs.map((d) => `<article class="doc"><div class="type">${h(d.filename.split('.').pop().toUpperCase())}</div><div><h3>${h(d.title)}</h3><div class="meta"><span>${fmtDate(d.published_at)}</span><span>${fmtBytes(d.size)}</span></div></div><a class="btn btn-ghost btn-sm" href="/api/documents/${h(d.id)}/download">Stiahnuť</a></article>`).join('') : '<div class="empty">Zatiaľ žiadne.</div>';
 
-  $('#pw-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try { await api('/api/account/password', { method: 'POST', body: { current: $('#pw-cur').value, next: $('#pw-new').value } }); toast('Heslo bolo zmenené.'); e.target.reset(); }
-    catch (ex) { toast(ex.message, true); }
-  });
-  $('#logout').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }); location.href = '/'; };
   $('#delete').onclick = () => $('#del-dialog').showModal();
   $('#del-cancel').onclick = () => $('#del-dialog').close();
   $('#del-form').addEventListener('submit', async (e) => {

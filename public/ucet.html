@@ -29,21 +29,11 @@
     <p class="hint" id="push-hint"></p>
     <div class="stack" id="notif-list"></div>
   </section>
-  <div class="split">
-    <section class="panel stack">
+  <section class="panel stack block-sm">
       <h3>Dokumenty pre občanov</h3>
       <p class="small muted">Tieto dokumenty sú dostupné iba prihláseným občanom.</p>
       <div class="doc-list" id="citizen-docs"></div>
-    </section>
-    <section class="panel stack">
-      <h3>Zmena hesla</h3>
-      <form id="pw-form">
-        <div class="field"><label for="pw-cur">Súčasné heslo</label><input id="pw-cur" type="password" autocomplete="current-password" required></div>
-        <div class="field"><label for="pw-new">Nové heslo</label><input id="pw-new" type="password" autocomplete="new-password" minlength="12" required><p class="hint">Po zmene sa odhlásia všetky ostatné zariadenia.</p></div>
-        <button class="btn btn-primary">Zmeniť heslo</button>
-      </form>
-    </section>
-  </div>
+  </section>
   <section class="panel stack block-sm" id="odber">
     <h3>Informácie z úradu e-mailom</h3>
     <label class="check"><input type="checkbox" id="mail-info"> Chcem dostávať e-mailom informácie a oznámenia obecného úradu</label>
@@ -51,8 +41,8 @@
   </section>
   <section class="panel stack" id="gdpr">
     <h3>Moje údaje (GDPR)</h3>
-    <p class="small muted">Máte právo na prístup k údajom, ich prenos aj výmaz. Uchovávame iba meno, e-mail, čas súhlasu a záznam prihlásení (so skrátenou IP adresou).</p>
-    <div class="chips"><a class="btn btn-ghost" href="/zabezpecenie">Zabezpečenie a odtlačok prsta</a><a class="btn btn-ghost" href="/api/account/export">Stiahnuť moje údaje (JSON)</a><button class="btn btn-ghost" id="logout">Odhlásiť sa</button><button class="btn btn-danger" id="delete">Zrušiť konto a vymazať údaje</button></div>
+    <p class="small muted">Máte právo na prístup k údajom, ich prenos aj výmaz. Uchovávame iba meno, e-mail, čas súhlasu a záznam prihlásení (so skrátenou IP adresou). Heslo, zabezpečenie a odhlásenie nájdete v ponuke pod vaším menom vpravo hore.</p>
+    <div class="chips"><a class="btn btn-ghost" href="/api/account/export">Stiahnuť moje údaje (JSON)</a><button class="btn btn-danger" id="delete">Zrušiť konto a vymazať údaje</button></div>
   </section>
 </main>
 <dialog id="del-dialog"><form id="del-form" class="block wrap">

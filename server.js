@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const cfg = require('./lib/config');
-const { db, audit, getSettings, seedDemo, seedBookingDemo, seedWasteDemo } = require('./lib/db');
+const { db, audit, getSettings, seedDemo, seedBookingDemo, seedWasteDemo, seedWasteFeesDemo } = require('./lib/db');
 const sec = require('./lib/security');
 const backup = require('./lib/backup');
 const { nowLocal, hhmm } = require('./lib/time');
@@ -355,6 +355,8 @@ route('GET', '/api/account/export', (ctx) => { // čl. 15 a 20 GDPR – prístup
     notifications: db.prepare('SELECT title, body, created_at, read_at FROM notifications WHERE user_id = ? ORDER BY id DESC').all(user.id),
     pushDevices: db.prepare('SELECT created_at, last_ok_at FROM push_subscriptions WHERE user_id = ?').all(user.id),
     bookings: db.prepare(`SELECT b.code, b.date, b.start_min, b.status, b.note, s.name service FROM bookings b JOIN services s ON s.id = b.service_id WHERE b.citizen_id = ? ORDER BY b.date DESC`).all(user.id),
+    wasteBins: db.prepare('SELECT code, size_l FROM waste_bins WHERE user_id = ?').all(user.id),
+    wastePayments: db.prepare('SELECT year, paid_cents, updated_at FROM waste_payments WHERE user_id = ? ORDER BY year').all(user.id),
     wasteWeighings: db.prepare(`SELECT w.bin_code, w.collected_on, w.waste_type, w.weight_kg FROM waste_weighings w JOIN waste_bins b ON b.code = w.bin_code WHERE b.user_id = ? ORDER BY w.collected_on DESC`).all(user.id),
   };
   audit(user.id, 'gdpr.export');
@@ -588,6 +590,7 @@ require('./lib/campaigns')({ route, need, json, HttpError, readJson, db, audit, 
 
 // ---- vážený odpad: verejné súčty, môj odpad, nahrávanie CSV, príprava na API firmy
 require('./lib/waste')({ route, need, json, HttpError, readJson, readBody, db, audit, cfg });
+require('./lib/waste-fees')({ route, need, json, HttpError, readJson, db, audit });
 
 // ---- podnety občanov (aj bez prihlásenia) → priestor Zastupiteľstvo
 require('./lib/podnety')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, ledger, notify: queue.notify, clientIp });
@@ -604,8 +607,13 @@ function serveStatic(req, res, pathname) {
     return res.end(fs.readFileSync(path.join(PUBLIC_DIR, '404.html')));
   }
   const ext = path.extname(file);
-  const noCache = ext === '.html' || rel === 'sw.js' || ext === '.webmanifest';
-  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600' });
+  // HTML, skripty a štýly: prehliadač sa vždy spýta, či sa súbor zmenil (304 = bez prenosu), aby po aktualizácii webu
+  // nepoužíval starú verziu. Obrázky sa menia zriedka, tie si môže hodinu pamätať.
+  const noCache = ['.html', '.js', '.css', '.webmanifest', '.csv'].includes(ext);
+  const modified = fs.statSync(file).mtime; modified.setMilliseconds(0);
+  const since = Date.parse(req.headers['if-modified-since'] || '');
+  if (since && modified.getTime() <= since) { res.writeHead(304, { 'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600' }); return res.end(); }
+  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600', 'Last-Modified': modified.toUTCString() });
   if (req.method === 'HEAD') return res.end();
   fs.createReadStream(file).pipe(res);
 }
@@ -651,6 +659,7 @@ async function bootstrap() {
     if (demo) console.log(`  Ukážkoví zamestnanci (heslo ${demo.password}):\n    ${demo.emails.join('\n    ')}\n`);
     const waste = await seedWasteDemo(sec.hashPassword);
     if (waste) console.log(`  Ukážkové váženia odpadu: ${waste.rows} záznamov. Ukážkový občan: ${waste.email} (heslo ${waste.password})\n`);
+    if (seedWasteFeesDemo()) console.log('  Ukážkové ceny za odpad, veľkosti nádob a zaplatené preddavky sú doplnené.\n');
   }
   if (!db.prepare("SELECT 1 FROM users WHERE role = 'admin'").get()) {
     const email = process.env.ADMIN_EMAIL || 'admin@ruskov.local';

@@ -61,7 +61,7 @@ Vytvoria sa pri `SEED_DEMO=1`, čo je predvolené. Všetky okrem občana majú h
 | Zamestnanec – majetok a stavebný úrad (dve oddelenia) | `majetok@ruskov.local` | nie |
 | Starosta | `starosta@ruskov.local` | áno, povinné |
 | Poslanci | `poslanec1@ruskov.local`, `poslanec2@ruskov.local` | áno, povinné |
-| Občan s nádobou RU-0042 (odpady), heslo `Obcan-2026!` | `obcan@ruskov.local` | nie |
+| Občan s nádobami RU-0042 a RU-0043 (odpady, poplatok), heslo `Obcan-2026!` | `obcan@ruskov.local` | nie |
 
 Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred prvým prihlásením treba potvrdiť e-mail: na localhoste sa e-mail s odkazom uloží do priečinka `data/outbox/` (cestu vypíše terminál), otvorte ho a kliknite na odkaz. Ukážkové dokumenty, sumy, dopravné dáta a váženia odpadu sú vymyslené.
 
@@ -80,7 +80,8 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Ochrana osobných údajov | http://localhost:3000/ochrana-udajov |
 | Poslať mail občanom (zamestnanec, redaktor, starosta, admin) | http://localhost:3000/admin#mail |
 | Odpady: súčty za obec a môj odpad | http://localhost:3000/odpady |
-| Odpady: nahratie CSV a priradenie nádob | http://localhost:3000/admin#waste |
+| Odpady: nahratie CSV | http://localhost:3000/admin#waste |
+| Nádoby a poplatky: nádoby občana, ceny, zaplatené sumy | http://localhost:3000/admin#bins |
 
 ### 7. Užitočné príkazy
 
@@ -121,6 +122,7 @@ lib/backup.js        zálohy 3-2-1, manifest SHA-256, šifrovanie, rotácia GFS
 lib/mailer.js        odosielanie e-mailov: vlastný SMTP klient, fronta, outbox na localhoste
 lib/campaigns.js     Poslať mail občanom, odber a odhlásenie z odberu
 lib/waste.js         odpady: čítanie CSV, spoločný import (CSV aj API firmy), súčty a môj odpad
+lib/waste-fees.js    poplatky za odpad: ceny na rok, zaplatené sumy, dočasný výpočet (computeFee)
 public/files/        vzor CSV pre odpady
 scripts/restore.js   obnova zo zálohy
 docs/                solution design (PDF, DOCX)
@@ -348,7 +350,7 @@ npm test
   - pozvánky a prístup do Zastupiteľstva,
   - viac oddelení na zamestnanca (služby iba na vlastných oddeleniach, odobratie oddelenia a zoznam termínov na presun, pozvánka s oddelením),
   - odkaz v pozvánke vedie na nastavenú adresu webu aj pri podvrhnutej hlavičke `Host`,
-  - odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, priradenie nádob iba adminom, API bez tokenu vypnuté); čítanie CSV má samostatný test (UTF-8 aj windows-1250, `;` aj `,`, chybné riadky),
+  - odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, priradenie a veľkosti nádob iba adminom, ceny a zaplatené sumy od zamestnanca, preplatok a nedoplatok, API bez tokenu vypnuté); výpočet poplatku a čítanie súm v eurách majú samostatný test; čítanie CSV má samostatný test (UTF-8 aj windows-1250, `;` aj `,`, chybné riadky),
   - Poslať mail (bez e-mailových adries pre odosielateľa, filtre, skúšobná správa, kópia v konte, odhlásenie odkazom a podvrhnutý odkaz, odhlásený občan nedostane správu).
 
 ## Bezpečnosť
@@ -370,7 +372,7 @@ npm test
 - Registrácia ukladá verziu a čas oboznámenia s informáciami o spracúvaní.
 - Konto, ktorého e-mail občan nepotvrdí do 7 dní, sa automaticky zmaže.
 - Odber informácií z úradu e-mailom si občan vypne v konte alebo odkazom v každom e-maile; stav odberu je súčasťou exportu údajov.
-- Odpady: verejne iba súčty z aspoň 5 nádob; váženia svojej nádoby vidí iba občan, ktorému ju priradil admin, a sú súčasťou exportu jeho údajov. Pri zrušení konta sa priradenie nádoby zruší, váženia nádoby ostávajú (patria nádobe, nie osobe).
+- Odpady: verejne iba súčty z aspoň 5 nádob; váženia svojej nádoby vidí iba občan, ktorému ju priradil admin, a sú súčasťou exportu jeho údajov. Pri zrušení konta sa priradenie nádoby zruší a zaplatené sumy sa zmažú; váženia nádoby ostávajú (patria nádobe, nie osobe). Nádoby a zaplatené sumy sú súčasťou exportu údajov.
 - Občan si sám stiahne svoje údaje (čl. 15/20) a sám zruší konto (čl. 17). Jeho história sa pseudonymizuje.
 - `PRAGMA secure_delete` prepíše vymazané údaje nulami.
 - Kamery: verejne iba prehľadové zábery, doprava sa počíta v zariadení a na server idú iba čísla.
@@ -403,9 +405,19 @@ Firma pri vývoze váži nádoby. Obec zverejňuje súčty a občan vidí váže
 - Prepínač *Rok* / *Mesiac* / *Posledný zber*, výber roka a mesiaca.
 - Súčty podľa druhu (zmesový komunálny, plasty, papier, sklo, bio) a graf podľa mesiacov.
 - Súčet z menej ako 5 nádob sa nezobrazí (—), aby sa z neho nedala vyčítať jedna domácnosť. Čísla nádob sa verejne nezobrazujú nikde.
-- Prihlásený občan vidí navyše *Môj odpad*: posledný zber, súčet za zvolené obdobie a celkové množstvo, spolu aj po druhoch.
+- Prihlásený občan vidí navyše *Môj odpad*: posledný zber, súčet za zvolené obdobie a celkové množstvo, spolu aj po druhoch, a *Poplatok za odpad* za zvolený rok (pozri nižšie).
 
-**Prepojenie s občanom:** cez číslo nádoby (nálepka alebo čip). Nádobu občanovi priradí admin v *Administrácia → Odpady* podľa e-mailu jeho konta (iba overený občan). Zamestnanec e-maily pri nádobách nevidí.
+**Prepojenie s občanom:** cez číslo nádoby (nálepka alebo čip). Občan môže mať viac nádob.
+
+**Nádoby a poplatky** (*Administrácia → Nádoby a poplatky*, admin a zamestnanec):
+- *Občan*: zadajte e-mail občana (iba overený občan) a rok. Zobrazia sa jeho nádoby s veľkosťou, počtom vývozov, hmotnosťou a sumou, vypočítaná suma za rok, zaplatená suma a preplatok alebo nedoplatok.
+- Nádobu pridá (číslo + veľkosť 110, 120, 240 alebo 1100 l), zmení jej veľkosť alebo ju odoberie **iba admin**. Zamestnanec nádoby iba vidí.
+- *Zaplatená suma za rok* (preddavok, ktorý občan obci zaplatil): zadáva admin aj zamestnanec. Kým sa nenapoja platby (fáza 2), zadáva sa ručne.
+- *Ceny na rok*: manipulácia s nádobou za jeden vývoz zvlášť pre 110, 120, 240 a 1100 l, správa čipu za nádobu na rok a cena za kg. Zadáva admin aj zamestnanec.
+- *Všetky nádoby* (iba admin): vyhľadávanie podľa čísla nádoby, mena alebo e-mailu; kliknutím na meno sa otvorí karta občana. Zamestnanec e-maily pri nádobách nevidí.
+- Každá zmena cien, platieb a nádob sa zapíše do auditu.
+
+**Dočasný výpočet** (kým obec nedodá vzorec): za každú nádobu *počet vývozov × cena za manipuláciu podľa veľkosti + ročný poplatok za čip*, k tomu *odvážené kg × cena za kg*. Vývoz = jedno váženie nádoby. Nádoba bez veľkosti má manipuláciu 0 € a je označená. Rozdiel *vypočítaná suma − zaplatené*: kladný = nedoplatok, záporný = preplatok. Celý výpočet je vo funkcii `computeFee()` v [lib/waste-fees.js](lib/waste-fees.js); nový vzorec nahradí iba ju. Sumy sa počítajú v celých centoch (ceny s presnosťou na desaťtisícinu eura) a zaokrúhľujú sa po nádobách. Výpočet sa robí podľa súčasného priradenia nádob; občan na stránke vidí upozornenie, že ide o orientačnú sumu a záväznú určuje obec podľa VZN.
 
 **Nahratie CSV** (admin, zamestnanec, starosta a zástupca starostu):
 - Excel: *Uložiť ako → CSV (oddelené bodkočiarkou)*. Prvý riadok: `datum;cislo_nadoby;druh;hmotnost_kg`; vzor je na `/files/odpady-vzor.csv` a v administrácii.
@@ -417,7 +429,7 @@ Firma pri vývoze váži nádoby. Obec zverejňuje súčty a občan vidí váže
 - Ak firma bude posielať údaje sama: nastavte `WASTE_INGEST_TOKEN` v `.env`. Firma potom posiela `POST /api/waste/ingest` s hlavičkou `Authorization: Bearer <token>` a telom `{ "records": [{ "date": "2026-12-01", "bin": "RU-0042", "type": "komunalny", "kg": 23.4 }] }`. Bez tokenu endpoint neexistuje (404).
 - Ak firma ponúkne vlastné API na sťahovanie: doplní sa iba prevodník, ktorý jej údaje prevedie na tieto záznamy a zavolá `importRecords()`.
 
-**Ukážkové údaje:** pri `SEED_DEMO=1` sa raz vytvorí 140 nádob (RU-0001 až RU-0140) s váženiami od 1. 1. 2025 po dnešok. Nádoba RU-0042 patrí ukážkovému občanovi `obcan@ruskov.local`.
+**Ukážkové údaje:** pri `SEED_DEMO=1` sa raz vytvorí 140 nádob (RU-0001 až RU-0140) s váženiami od 1. 1. 2025 po dnešok, veľkosti nádob, ukážkové ceny na každý rok a zaplatené sumy. Nádoby RU-0042 (120 l) a RU-0043 (240 l) patria ukážkovému občanovi `obcan@ruskov.local`.
 
 ## Kamery a sčítanie dopravy
 

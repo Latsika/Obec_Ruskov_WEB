@@ -31,4 +31,14 @@ assert.strictEqual(bad({ kg: '1 250,5' }), undefined, 'medzera v tisícoch a des
 // chýbajúce stĺpce
 assert.throws(() => parseCsv(Buffer.from('datum;nadoba\n2026-12-01;A1')), /chýbajú stĺpce: druh, hmotnost_kg/);
 assert.throws(() => parseCsv(Buffer.from('  \n')), /prázdny/);
+// poplatky: dočasný vzorec a čítanie súm v eurách
+const { computeFee, parseEuroE4 } = require('../lib/waste-fees');
+assert.strictEqual(parseEuroE4('1,20'), 12000); assert.strictEqual(parseEuroE4('0.035'), 350); assert.strictEqual(parseEuroE4(' 1 200 € '), 12000000);
+for (const bad of ['', 'abc', '-1', '1,23456', '1e3', '100001']) assert.strictEqual(parseEuroE4(bad), null, bad);
+const prices = { handling_120: 12000, handling_1100: 85000, chip: 30000, per_kg: 300 }; // 1,20 €; 8,50 €; 3 €; 0,03 €/kg
+const fee = computeFee([{ code: 'A', size_l: 120, collections: 26, kg: 512.4 }, { code: 'B', size_l: null, collections: 4, kg: 10 }], prices);
+assert.deepStrictEqual(fee.lines.map((l) => [l.handling_cents, l.chip_cents, l.kg_cents, l.total_cents, l.missingSize]), [[3120, 300, 1537, 4957, false], [0, 300, 30, 330, true]]);
+assert.strictEqual(fee.total_cents, 5287);
+assert.strictEqual(computeFee([], prices).total_cents, 0);
+console.log('✓ Odpady: poplatky (vývozy × cena podľa veľkosti + čip + kg, sumy v centoch, nezadaná veľkosť)');
 console.log('✓ Odpady: CSV z Excelu (UTF-8 aj windows-1250, ; aj ,), slovenský dátum a desatinná čiarka, odmietnutie chybných riadkov');

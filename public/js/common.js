@@ -122,7 +122,8 @@ function renderHeader() {
   const el = $('#site-header'); if (!el) return;
   const u = session.user;
   const account = u
-    ? `<a class="btn btn-ghost btn-sm" href="${homeFor(u)}">${I.user}<span>${h(u.name.split(' ')[0])}</span></a>`
+    ? `<div class="account-menu"><button class="btn btn-ghost btn-sm" id="account-btn" aria-haspopup="true" aria-expanded="false" aria-controls="account-panel">${I.user}<span>${h(u.name.split(' ')[0])}</span></button>
+        <div class="account-panel" id="account-panel" hidden>${accountMenuItems(u)}</div></div>`
     : '<a class="btn btn-primary btn-sm" href="/prihlasenie">Prihlásiť sa</a>';
   el.className = 'site-header';
   el.innerHTML = `<div class="wrap header-row">
@@ -139,6 +140,62 @@ function renderHeader() {
   $('#menu-btn').onclick = (e) => { const n = $('#main-nav'); const open = n.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', open); };
   $$('#main-nav a').forEach((a) => a.addEventListener('click', () => $('#main-nav').classList.remove('open')));
   addEventListener('scroll', () => el.classList.toggle('scrolled', scrollY > 8), { passive: true });
+  if (u) initAccountMenu();
+}
+
+// ---------- Ponuka účtu v hlavičke (meno vpravo hore) ----------
+const ROLE_SK = { admin: 'administrátor', editor: 'redaktor', employee: 'zamestnanec', mayor: 'starosta', deputy: 'poslanec', citizen: 'občan' };
+function accountMenuItems(u) {
+  const role = u.role === 'deputy' && u.deputyMayor ? 'zástupca starostu' : ROLE_SK[u.role];
+  const link = (href, icon, text) => `<a href="${href}">${I[icon]}${text}</a>`;
+  const staff = ['admin', 'editor', 'employee'].includes(u.role) || u.role === 'mayor' || u.deputyMayor;
+  return `<div class="account-who"><strong>${h(u.name)}</strong><span>${h(u.email)} · ${h(role)}</span></div>
+    ${staff ? link('/admin', 'grid', 'Administrácia') : ''}
+    ${u.council ? link('/zastupitelstvo', 'users', 'Zastupiteľstvo') : ''}
+    ${link('/ucet', 'user', 'Môj účet')}
+    ${u.role === 'citizen' ? link('/ucet#terminy', 'calendar', 'Moje termíny') : ''}
+    ${link('/odpady', 'trash', 'Môj odpad')}
+    <hr>
+    <button type="button" data-account="password">${I.lock}Zmeniť heslo</button>
+    ${link('/zabezpecenie', 'shield', 'Zabezpečenie a 2FA')}
+    ${link('/ucet#gdpr', 'doc', 'Moje údaje (GDPR)')}
+    <hr>
+    <button type="button" data-account="logout">${I.lock}Odhlásiť sa</button>`;
+}
+function initAccountMenu() {
+  const btn = $('#account-btn'); const panel = $('#account-panel');
+  const setOpen = (open) => { panel.hidden = !open; btn.setAttribute('aria-expanded', open); if (open) panel.querySelector('a, button')?.focus(); };
+  btn.onclick = () => setOpen(panel.hidden);
+  document.addEventListener('click', (e) => { if (!panel.hidden && !e.target.closest('.account-menu')) setOpen(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { setOpen(false); btn.focus(); } });
+  panel.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-account]'); if (!b) { setOpen(false); return; }
+    setOpen(false);
+    if (b.dataset.account === 'logout') { await api('/api/auth/logout', { method: 'POST' }).catch(() => {}); location.href = '/'; }
+    if (b.dataset.account === 'password') openPasswordDialog();
+  });
+}
+// Zmena hesla v okne, dostupná z každej stránky
+function openPasswordDialog() {
+  $('#pw-dialog')?.remove();
+  const d = document.createElement('dialog'); d.id = 'pw-dialog'; d.className = 'narrow';
+  d.innerHTML = `<form method="dialog" id="pw-dialog-form"><div class="dialog-head"><h3>Zmeniť heslo</h3><button class="icon-btn" type="button" data-close aria-label="Zavrieť">✕</button></div>
+    <div class="dialog-body">
+      <div class="field"><label for="pwd-cur">Súčasné heslo</label><input id="pwd-cur" type="password" autocomplete="current-password" required></div>
+      <div class="field"><label for="pwd-new">Nové heslo</label><input id="pwd-new" type="password" autocomplete="new-password" minlength="12" required><p class="hint">Aspoň 12 znakov. Po zmene sa odhlásia všetky ostatné zariadenia.</p></div>
+      <div class="form-error" id="pwd-error" role="alert" hidden></div>
+      <button class="btn btn-primary" type="submit">Zmeniť heslo</button>
+    </div></form>`;
+  document.body.append(d); d.showModal(); $('#pwd-cur', d).focus();
+  d.addEventListener('close', () => d.remove());
+  $('[data-close]', d).onclick = () => d.close();
+  $('#pw-dialog-form', d).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/account/password', { method: 'POST', body: { current: $('#pwd-cur', d).value, next: $('#pwd-new', d).value } });
+      d.close(); toast('Heslo bolo zmenené. Ostatné zariadenia sú odhlásené.');
+    } catch (ex) { $('#pwd-error', d).textContent = ex.message; $('#pwd-error', d).hidden = false; }
+  });
 }
 
 async function renderFooter() {

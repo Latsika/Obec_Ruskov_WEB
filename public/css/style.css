@@ -612,3 +612,14 @@ ol.steps { padding-left: 1.2rem; } ol.steps li { margin-bottom: .3rem; }
 .result-box.warn { background: var(--gold-soft); }
 .result-box ul { margin: .5rem 0 0; padding-left: 1.2rem; }
 .waste-controls { align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
+
+/* Ponuka účtu v hlavičke */
+.account-menu { position: relative; }
+.account-panel { position: absolute; right: 0; top: calc(100% + .5rem); min-width: 260px; max-width: 90vw; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: .4rem; z-index: 60; display: grid; }
+.account-panel[hidden] { display: none; }
+.account-panel a, .account-panel button { display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; border-radius: 10px; color: var(--ink); text-decoration: none; font: 500 .92rem var(--sans); background: none; border: 0; cursor: pointer; text-align: left; width: 100%; }
+.account-panel a:hover, .account-panel button:hover, .account-panel a:focus-visible, .account-panel button:focus-visible { background: var(--bg-2); }
+.account-panel svg { width: 18px; height: 18px; flex: none; color: var(--ink-2); }
+.account-panel hr { border: 0; border-top: 1px solid var(--line); margin: .3rem 0; }
+.account-who { padding: .55rem .7rem .7rem; display: grid; gap: .15rem; }
+.account-who span { font-size: .8rem; color: var(--ink-2); overflow-wrap: anywhere; }

@@ -9,6 +9,7 @@ const TABS = [
   ['news', 'Aktuality', 'news', ['admin', 'editor']],
   ['mail', 'Poslať mail', 'bell', ['admin', 'employee', 'editor', 'mayor']],
   ['waste', 'Odpady', 'trash', ['admin', 'employee', 'mayor', 'deputy']], // poslanec iba ako zástupca starostu
+  ['bins', 'Nádoby a poplatky', 'coin', ['admin', 'employee']],
   ['users', 'Používatelia a role', 'users', ['admin']],
   ['cameras', 'Kamery a doprava', 'cam', ['admin']],
   ['backups', 'Zálohy', 'db', ['admin']],
@@ -27,7 +28,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (u.role === 'deputy' && !u.deputyMayor) { location.replace('/zastupitelstvo'); return; } // starosta a zástupca majú iba svoje záložky
   const lead = document.createElement('div'); lead.className = 'small muted'; lead.textContent = `${u.name} · ${{ admin: 'administrátor', editor: 'redaktor', employee: 'zamestnanec', mayor: 'starosta', deputy: 'zástupca starostu' }[u.role]}${u.title ? ' · ' + u.title : ''}`;
   CATS = (await api('/api/settings')).categories;
-  const tabs = TABS.filter((t) => t[3].includes(u.role) && (u.role !== 'deputy' || u.deputyMayor));
+  const tabs = TABS.filter((t) => t[3].includes(u.role) && (u.role !== 'deputy' || (u.deputyMayor && t[0] === 'waste')));
   $('#admin-nav').innerHTML = tabs.map(([id, label, icon]) => `<button role="tab" data-tab="${id}" aria-selected="false">${I[icon]}${label}</button>`).join('')
     + (u.council ? `<a class="nav-link" href="/zastupitelstvo">${I.users}Zastupiteľstvo</a>` : '')
     + `<a class="nav-link" href="/zabezpecenie">${I.shield}Zabezpečenie (2FA)</a><button id="logout-btn">${I.lock}Odhlásiť sa</button>`;
