@@ -51,7 +51,7 @@ Skript zároveň zruší 2FA administrátora, ktoré si potom nastavíte znova.
 
 ### 5. Ukážkové účty
 
-Vytvoria sa pri `SEED_DEMO=1`, čo je predvolené. Všetky majú heslo `Zamestnanec-2026!`.
+Vytvoria sa pri `SEED_DEMO=1`, čo je predvolené. Všetky okrem občana majú heslo `Zamestnanec-2026!`.
 
 | Rola | E-mail | 2FA pri prvom prihlásení |
 |---|---|---|
@@ -61,8 +61,9 @@ Vytvoria sa pri `SEED_DEMO=1`, čo je predvolené. Všetky majú heslo `Zamestna
 | Zamestnanec – majetok a stavebný úrad (dve oddelenia) | `majetok@ruskov.local` | nie |
 | Starosta | `starosta@ruskov.local` | áno, povinné |
 | Poslanci | `poslanec1@ruskov.local`, `poslanec2@ruskov.local` | áno, povinné |
+| Občan s nádobou RU-0042 (odpady), heslo `Obcan-2026!` | `obcan@ruskov.local` | nie |
 
-Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred prvým prihlásením treba potvrdiť e-mail: na localhoste sa e-mail s odkazom uloží do priečinka `data/outbox/` (cestu vypíše terminál), otvorte ho a kliknite na odkaz. Ukážkové dokumenty, sumy a dopravné dáta sú vymyslené.
+Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred prvým prihlásením treba potvrdiť e-mail: na localhoste sa e-mail s odkazom uloží do priečinka `data/outbox/` (cestu vypíše terminál), otvorte ho a kliknite na odkaz. Ukážkové dokumenty, sumy, dopravné dáta a váženia odpadu sú vymyslené.
 
 ### 6. Stránky
 
@@ -78,6 +79,8 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Zastupiteľstvo (starosta, poslanci) | http://localhost:3000/zastupitelstvo |
 | Ochrana osobných údajov | http://localhost:3000/ochrana-udajov |
 | Poslať mail občanom (zamestnanec, redaktor, starosta, admin) | http://localhost:3000/admin#mail |
+| Odpady: súčty za obec a môj odpad | http://localhost:3000/odpady |
+| Odpady: nahratie CSV a priradenie nádob | http://localhost:3000/admin#waste |
 
 ### 7. Užitočné príkazy
 
@@ -117,6 +120,8 @@ lib/security.js      heslá (scrypt), rate-limit, bezpečnostné hlavičky, vali
 lib/backup.js        zálohy 3-2-1, manifest SHA-256, šifrovanie, rotácia GFS
 lib/mailer.js        odosielanie e-mailov: vlastný SMTP klient, fronta, outbox na localhoste
 lib/campaigns.js     Poslať mail občanom, odber a odhlásenie z odberu
+lib/waste.js         odpady: čítanie CSV, spoločný import (CSV aj API firmy), súčty a môj odpad
+public/files/        vzor CSV pre odpady
 scripts/restore.js   obnova zo zálohy
 docs/                solution design (PDF, DOCX)
 public/              frontend (HTML/CSS/JS bez frameworku, bez CDN)
@@ -172,7 +177,7 @@ V administrácii je záložka *Poslať mail* (`/admin#mail`). Posielať môže z
 | Rola | Môže |
 |---|---|
 | `citizen` (občan) | objednať sa na úrad a zrušiť termín, vidieť dokumenty pre občanov, meniť heslo, exportovať a vymazať svoje údaje |
-| `deputy` (poslanec) | priestor Zastupiteľstvo: diskusie, materiály, zasadnutia a potvrdzovanie účasti. **Povinné 2FA.** |
+| `deputy` (poslanec) | priestor Zastupiteľstvo: diskusie, materiály, zasadnutia a potvrdzovanie účasti. Ako **zástupca starostu** (príznak, ktorý nastaví admin pri poslancovi) navyše nahráva údaje o odpadoch. **Povinné 2FA.** |
 | `mayor` (starosta) | ako poslanec, a navyše zvoláva zasadnutia, moderuje témy (pripnutie, uzavretie) a posiela e-maily občanom (*Poslať mail*). **Povinné 2FA.** |
 | `employee` (zamestnanec) | **iba na svojich oddeleniach** (môže ich mať viac): kalendár objednávok, telefonické objednávky, služby (úkony s dĺžkou vybavenia), pracovný čas a neprítomnosť; *Poslať mail* občanom |
 | `editor` (redaktor) | navyše zverejňovať a sťahovať dokumenty a aktuality |
@@ -343,6 +348,7 @@ npm test
   - pozvánky a prístup do Zastupiteľstva,
   - viac oddelení na zamestnanca (služby iba na vlastných oddeleniach, odobratie oddelenia a zoznam termínov na presun, pozvánka s oddelením),
   - odkaz v pozvánke vedie na nastavenú adresu webu aj pri podvrhnutej hlavičke `Host`,
+  - odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, priradenie nádob iba adminom, API bez tokenu vypnuté); čítanie CSV má samostatný test (UTF-8 aj windows-1250, `;` aj `,`, chybné riadky),
   - Poslať mail (bez e-mailových adries pre odosielateľa, filtre, skúšobná správa, kópia v konte, odhlásenie odkazom a podvrhnutý odkaz, odhlásený občan nedostane správu).
 
 ## Bezpečnosť
@@ -364,6 +370,7 @@ npm test
 - Registrácia ukladá verziu a čas oboznámenia s informáciami o spracúvaní.
 - Konto, ktorého e-mail občan nepotvrdí do 7 dní, sa automaticky zmaže.
 - Odber informácií z úradu e-mailom si občan vypne v konte alebo odkazom v každom e-maile; stav odberu je súčasťou exportu údajov.
+- Odpady: verejne iba súčty z aspoň 5 nádob; váženia svojej nádoby vidí iba občan, ktorému ju priradil admin, a sú súčasťou exportu jeho údajov. Pri zrušení konta sa priradenie nádoby zruší, váženia nádoby ostávajú (patria nádobe, nie osobe).
 - Občan si sám stiahne svoje údaje (čl. 15/20) a sám zruší konto (čl. 17). Jeho história sa pseudonymizuje.
 - `PRAGMA secure_delete` prepíše vymazané údaje nulami.
 - Kamery: verejne iba prehľadové zábery, doprava sa počíta v zariadení a na server idú iba čísla.
@@ -387,6 +394,30 @@ npm run restore -- <ID>              # obnova (server musí byť zastavený)
 npm run restore -- <ID> --mirror     # obnova zo zrkadla (dešifruje)
 ```
 Obnova najprv overí kontrolné súčty všetkých súborov a súčasný stav odloží do `data/pred-obnovou-*`. **Obnovu skúšajte pravidelne.** Záloha, ktorú nikto neobnovil, nie je overená záloha.
+
+## Odpady (`/odpady`)
+
+Firma pri vývoze váži nádoby. Obec zverejňuje súčty a občan vidí vážený odpad svojej nádoby. Stav: **ukážka na prezentáciu**; zdroj ostrých údajov (Excel alebo API firmy) sa ešte zisťuje, pripravené sú obe cesty.
+
+**Verejná stránka** (tlačidlo *Odpady* v hlavnej ponuke):
+- Prepínač *Rok* / *Mesiac* / *Posledný zber*, výber roka a mesiaca.
+- Súčty podľa druhu (zmesový komunálny, plasty, papier, sklo, bio) a graf podľa mesiacov.
+- Súčet z menej ako 5 nádob sa nezobrazí (—), aby sa z neho nedala vyčítať jedna domácnosť. Čísla nádob sa verejne nezobrazujú nikde.
+- Prihlásený občan vidí navyše *Môj odpad*: posledný zber, súčet za zvolené obdobie a celkové množstvo, spolu aj po druhoch.
+
+**Prepojenie s občanom:** cez číslo nádoby (nálepka alebo čip). Nádobu občanovi priradí admin v *Administrácia → Odpady* podľa e-mailu jeho konta (iba overený občan). Zamestnanec e-maily pri nádobách nevidí.
+
+**Nahratie CSV** (admin, zamestnanec, starosta a zástupca starostu):
+- Excel: *Uložiť ako → CSV (oddelené bodkočiarkou)*. Prvý riadok: `datum;cislo_nadoby;druh;hmotnost_kg`; vzor je na `/files/odpady-vzor.csv` a v administrácii.
+- Prijme UTF-8 aj windows-1250 (štandard Excelu v slovenskom Windows), oddeľovač `;`, `,` alebo tabulátor, dátum `1. 12. 2026` alebo `2026-12-01`, desatinnú čiarku. Druh aj ako kód odpadu (napr. 200301).
+- Voľba *Iba skontrolovať* ukáže, čo by sa stalo, a nič neuloží. Chybné riadky sa odmietnu s číslom riadka a dôvodom, ostatné sa uložia.
+- Rovnaká nádoba + deň + druh sa prepíše, takže opätovné nahratie toho istého súboru nič nezdvojí. Nové čísla nádob sa založia samy. Každé nahratie je v histórii aj v audite. Limit 5 MB a 100 000 riadkov.
+
+**Príprava na API firmy:** CSV aj API vedú do tej istej funkcie `importRecords()` v [lib/waste.js](lib/waste.js).
+- Ak firma bude posielať údaje sama: nastavte `WASTE_INGEST_TOKEN` v `.env`. Firma potom posiela `POST /api/waste/ingest` s hlavičkou `Authorization: Bearer <token>` a telom `{ "records": [{ "date": "2026-12-01", "bin": "RU-0042", "type": "komunalny", "kg": 23.4 }] }`. Bez tokenu endpoint neexistuje (404).
+- Ak firma ponúkne vlastné API na sťahovanie: doplní sa iba prevodník, ktorý jej údaje prevedie na tieto záznamy a zavolá `importRecords()`.
+
+**Ukážkové údaje:** pri `SEED_DEMO=1` sa raz vytvorí 140 nádob (RU-0001 až RU-0140) s váženiami od 1. 1. 2025 po dnešok. Nádoba RU-0042 patrí ukážkovému občanovi `obcan@ruskov.local`.
 
 ## Kamery a sčítanie dopravy
 

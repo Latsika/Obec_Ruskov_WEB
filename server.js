@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const cfg = require('./lib/config');
-const { db, audit, getSettings, seedDemo, seedBookingDemo } = require('./lib/db');
+const { db, audit, getSettings, seedDemo, seedBookingDemo, seedWasteDemo } = require('./lib/db');
 const sec = require('./lib/security');
 const backup = require('./lib/backup');
 const { nowLocal, hhmm } = require('./lib/time');
@@ -71,7 +71,7 @@ async function readJson(req) {
 function loadSession(req) {
   const token = parseCookies(req)[COOKIE];
   if (!token || token.length > 100) return null;
-  const row = db.prepare(`SELECT s.id_hash, s.csrf, s.expires_at, s.mfa_ok, u.id, u.email, u.name, u.role, u.active, u.title, u.council_access,
+  const row = db.prepare(`SELECT s.id_hash, s.csrf, s.expires_at, s.mfa_ok, u.id, u.email, u.name, u.role, u.active, u.title, u.council_access, u.deputy_mayor,
       (SELECT GROUP_CONCAT(department_id) FROM user_departments WHERE user_id = u.id) departments
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?`).get(sec.sha256(token));
   if (!row || !row.active || new Date(row.expires_at + 'Z') < new Date()) return null;
@@ -79,7 +79,7 @@ function loadSession(req) {
   db.prepare("UPDATE sessions SET expires_at = datetime('now', ?) WHERE id_hash = ?").run(`+${cfg.sessionTtlMin} minutes`, row.id_hash);
   const restricted = requiresMfa(row) && !row.mfa_ok;
   const departments = row.departments ? row.departments.split(',').map(Number) : [];
-  return { idHash: row.id_hash, csrf: row.csrf, restricted, user: { id: row.id, email: row.email, name: row.name, role: row.role, departments, title: row.title, council: hasCouncil(row) } };
+  return { idHash: row.id_hash, csrf: row.csrf, restricted, user: { id: row.id, email: row.email, name: row.name, role: row.role, departments, title: row.title, council: hasCouncil(row), deputyMayor: row.role === 'deputy' && !!row.deputy_mayor } };
 }
 function createSession(res, userId, mfaOk = false) {
   const token = sec.randomToken(32);
@@ -355,6 +355,7 @@ route('GET', '/api/account/export', (ctx) => { // čl. 15 a 20 GDPR – prístup
     notifications: db.prepare('SELECT title, body, created_at, read_at FROM notifications WHERE user_id = ? ORDER BY id DESC').all(user.id),
     pushDevices: db.prepare('SELECT created_at, last_ok_at FROM push_subscriptions WHERE user_id = ?').all(user.id),
     bookings: db.prepare(`SELECT b.code, b.date, b.start_min, b.status, b.note, s.name service FROM bookings b JOIN services s ON s.id = b.service_id WHERE b.citizen_id = ? ORDER BY b.date DESC`).all(user.id),
+    wasteWeighings: db.prepare(`SELECT w.bin_code, w.collected_on, w.waste_type, w.weight_kg FROM waste_weighings w JOIN waste_bins b ON b.code = w.bin_code WHERE b.user_id = ? ORDER BY w.collected_on DESC`).all(user.id),
   };
   audit(user.id, 'gdpr.export');
   ctx.res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="moje-udaje-ruskov.json"', 'Cache-Control': 'no-store' });
@@ -459,7 +460,7 @@ route('DELETE', '/api/admin/news/:id', (ctx) => {
 
 route('GET', '/api/admin/users', (ctx) => {
   need(ctx, 'admin');
-  const users = db.prepare(`SELECT id, email, name, role, title, council_access, totp_enabled, (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = users.id) passkeys,
+  const users = db.prepare(`SELECT id, email, name, role, title, council_access, deputy_mayor, totp_enabled, (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = users.id) passkeys,
     pass_hash = '!' AS pending_invite, active, created_at, last_login_at, consent_version FROM users ORDER BY created_at DESC`).all();
   const assigned = db.prepare('SELECT user_id, department_id, title FROM user_departments').all();
   for (const u of users) u.departments = assigned.filter((a) => a.user_id === u.id).map(({ department_id, title }) => ({ department_id, title }));
@@ -473,10 +474,12 @@ route('PATCH', '/api/admin/users/:id', async (ctx) => {
   if (!ROLES.includes(role)) throw new HttpError(400, 'Neplatná rola.');
   const title = b.title === undefined ? u.title : sec.cleanText(b.title, 80) || null; // pozícia mimo oddelení (starosta, poslanec)
   const council = b.council_access === undefined ? u.council_access : (b.council_access ? 1 : 0);
-  db.prepare('UPDATE users SET role = ?, active = ?, title = ?, council_access = ? WHERE id = ?').run(role, active, title, council, id);
-  if (council !== u.council_access) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+  // zástupca starostu = poslanec s príznakom; pri inej role príznak zaniká
+  const deputyMayor = role !== 'deputy' ? 0 : b.deputy_mayor === undefined ? u.deputy_mayor : (b.deputy_mayor ? 1 : 0);
+  db.prepare('UPDATE users SET role = ?, active = ?, title = ?, council_access = ?, deputy_mayor = ? WHERE id = ?').run(role, active, title, council, deputyMayor, id);
+  if (council !== u.council_access || deputyMayor !== u.deputy_mayor) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
   if (!active || role !== u.role) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id); // zmena práv = nové prihlásenie
-  audit(admin.id, 'user.update', `#${id} role=${role} active=${active}`);
+  audit(admin.id, 'user.update', `#${id} role=${role} active=${active}${deputyMayor ? ' zástupca starostu' : ''}`);
   json(ctx.res, 200, { ok: true });
 });
 
@@ -583,13 +586,16 @@ require('./lib/council')({ route, need, json, HttpError, readJson, readBody, db,
 // ---- Poslať mail občanom (bez prístupu k ich e-mailovým adresám)
 require('./lib/campaigns')({ route, need, json, HttpError, readJson, db, audit, sec, cfg, mailer, notify: queue.notify, getSettings });
 
+// ---- vážený odpad: verejné súčty, môj odpad, nahrávanie CSV, príprava na API firmy
+require('./lib/waste')({ route, need, json, HttpError, readJson, readBody, db, audit, cfg });
+
 // ---- podnety občanov (aj bez prihlásenia) → priestor Zastupiteľstvo
 require('./lib/podnety')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, ledger, notify: queue.notify, clientIp });
 
 // ---------------------------------------------------------------- statické súbory
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
-const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html' };
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8' };
+const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html', '/odpady': 'odpady.html' };
 function serveStatic(req, res, pathname) {
   const rel = PAGES[pathname] || pathname.slice(1);
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
@@ -643,6 +649,8 @@ async function bootstrap() {
     seedDemo();
     const demo = await seedBookingDemo(sec.hashPassword);
     if (demo) console.log(`  Ukážkoví zamestnanci (heslo ${demo.password}):\n    ${demo.emails.join('\n    ')}\n`);
+    const waste = await seedWasteDemo(sec.hashPassword);
+    if (waste) console.log(`  Ukážkové váženia odpadu: ${waste.rows} záznamov. Ukážkový občan: ${waste.email} (heslo ${waste.password})\n`);
   }
   if (!db.prepare("SELECT 1 FROM users WHERE role = 'admin'").get()) {
     const email = process.env.ADMIN_EMAIL || 'admin@ruskov.local';

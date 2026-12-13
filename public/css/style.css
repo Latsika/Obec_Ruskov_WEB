@@ -606,3 +606,9 @@ ol.steps { padding-left: 1.2rem; } ol.steps li { margin-bottom: .3rem; }
 /* Poslať mail: zoznam adresátov */
 .mail-people { max-height: 18rem; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .9rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .2rem 1rem; }
 .mail-people .empty { grid-column: 1 / -1; }
+
+/* Odpady */
+.result-box { border-radius: var(--radius); padding: 1rem 1.1rem; background: var(--green-soft); font-size: .92rem; }
+.result-box.warn { background: var(--gold-soft); }
+.result-box ul { margin: .5rem 0 0; padding-left: 1.2rem; }
+.waste-controls { align-items: flex-end; gap: 1rem; flex-wrap: wrap; }

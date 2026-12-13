@@ -117,7 +117,7 @@ function applyTheme(t) { document.documentElement.dataset.theme = t; try { local
 (() => { let t; try { t = localStorage.getItem('theme'); } catch {} applyTheme(t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')); })();
 
 // ---------- Hlavička a pätička ----------
-const NAV = [['/#sluzby', 'Služby'], ['/#oddelenia', 'Úrad'], ['/#dokumenty', 'Úradná tabuľa'], ['/#transparentnost', 'Transparentnosť'], ['/#kamery', 'Kamery'], ['/podnet', 'Podnet'], ['/#kontakt', 'Kontakt']];
+const NAV = [['/#sluzby', 'Služby'], ['/#oddelenia', 'Úrad'], ['/#dokumenty', 'Úradná tabuľa'], ['/#transparentnost', 'Transparentnosť'], ['/#kamery', 'Kamery'], ['/odpady', 'Odpady'], ['/podnet', 'Podnet'], ['/#kontakt', 'Kontakt']];
 function renderHeader() {
   const el = $('#site-header'); if (!el) return;
   const u = session.user;
@@ -169,7 +169,7 @@ function cookieNotice() {
 const PALETTE_STATIC = [
   ['Úradná tabuľa', '/#dokumenty', 'Sekcia'], ['Zmluvy, faktúry, objednávky', '/#transparentnost', 'Sekcia'], ['Tlačivá na stiahnutie', '/#dokumenty', 'Sekcia'],
   ['Kamery v obci', '/#kamery', 'Sekcia'], ['Sčítanie dopravy', '/#doprava', 'Sekcia'], ['Kontakt a úradné hodiny', '/#kontakt', 'Sekcia'],
-  ['Objednať sa na úrad', '/objednat', 'Služba'], ['Podať podnet (aj anonymne)', '/podnet', 'Služba'], ['Sledovať podnet', '/podnet', 'Služba'], ['Matrika', '/#matrika', 'Oddelenie'], ['Stavebný úrad', '/#stavebny-urad', 'Oddelenie'], ['Správa daní a majetku', '/#dane-majetok', 'Oddelenie'], ['Prihlásenie / registrácia', '/prihlasenie', 'Účet'], ['Môj účet a moje údaje', '/ucet', 'Účet'], ['Ochrana osobných údajov', '/ochrana-udajov', 'GDPR'],
+  ['Objednať sa na úrad', '/objednat', 'Služba'], ['Podať podnet (aj anonymne)', '/podnet', 'Služba'], ['Odpady – koľko sa vyzbieralo, môj odpad', '/odpady', 'Služba'], ['Sledovať podnet', '/podnet', 'Služba'], ['Matrika', '/#matrika', 'Oddelenie'], ['Stavebný úrad', '/#stavebny-urad', 'Oddelenie'], ['Správa daní a majetku', '/#dane-majetok', 'Oddelenie'], ['Prihlásenie / registrácia', '/prihlasenie', 'Účet'], ['Môj účet a moje údaje', '/ucet', 'Účet'], ['Ochrana osobných údajov', '/ochrana-udajov', 'GDPR'],
 ];
 function initPalette() {
   const dlg = document.createElement('dialog'); dlg.className = 'palette'; dlg.setAttribute('aria-label', 'Vyhľadávanie');

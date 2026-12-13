@@ -8,6 +8,7 @@ const TABS = [
   ['documents', 'Dokumenty', 'doc', ['admin', 'editor']],
   ['news', 'Aktuality', 'news', ['admin', 'editor']],
   ['mail', 'Poslať mail', 'bell', ['admin', 'employee', 'editor', 'mayor']],
+  ['waste', 'Odpady', 'trash', ['admin', 'employee', 'mayor', 'deputy']], // poslanec iba ako zástupca starostu
   ['users', 'Používatelia a role', 'users', ['admin']],
   ['cameras', 'Kamery a doprava', 'cam', ['admin']],
   ['backups', 'Zálohy', 'db', ['admin']],
@@ -23,10 +24,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!u) { location.replace('/prihlasenie'); return; }
   if (session.restricted) { location.replace('/zabezpecenie'); return; }
   if (u.role === 'citizen') { location.replace('/ucet'); return; }
-  if (u.role === 'deputy') { location.replace('/zastupitelstvo'); return; } // starosta má v administrácii iba Poslať mail
-  const lead = document.createElement('div'); lead.className = 'small muted'; lead.textContent = `${u.name} · ${{ admin: 'administrátor', editor: 'redaktor', employee: 'zamestnanec', mayor: 'starosta' }[u.role]}${u.title ? ' · ' + u.title : ''}`;
+  if (u.role === 'deputy' && !u.deputyMayor) { location.replace('/zastupitelstvo'); return; } // starosta a zástupca majú iba svoje záložky
+  const lead = document.createElement('div'); lead.className = 'small muted'; lead.textContent = `${u.name} · ${{ admin: 'administrátor', editor: 'redaktor', employee: 'zamestnanec', mayor: 'starosta', deputy: 'zástupca starostu' }[u.role]}${u.title ? ' · ' + u.title : ''}`;
   CATS = (await api('/api/settings')).categories;
-  const tabs = TABS.filter((t) => t[3].includes(u.role));
+  const tabs = TABS.filter((t) => t[3].includes(u.role) && (u.role !== 'deputy' || u.deputyMayor));
   $('#admin-nav').innerHTML = tabs.map(([id, label, icon]) => `<button role="tab" data-tab="${id}" aria-selected="false">${I[icon]}${label}</button>`).join('')
     + (u.council ? `<a class="nav-link" href="/zastupitelstvo">${I.users}Zastupiteľstvo</a>` : '')
     + `<a class="nav-link" href="/zabezpecenie">${I.shield}Zabezpečenie (2FA)</a><button id="logout-btn">${I.lock}Odhlásiť sa</button>`;
@@ -131,7 +132,7 @@ const VIEWS = {
     const deptCell = (u) => isStaffRole(u)
       ? `${u.departments.map((d) => `<div>${h(deptName(d.department_id))}${d.title ? ` <small class="muted">· ${h(d.title)}</small>` : ''}</div>`).join('') || '<span class="muted">bez oddelenia</span>'}
          <button class="btn btn-ghost btn-sm" data-depts="${u.id}">Upraviť oddelenia</button>`
-      : `<input data-title="${u.id}" value="${h(u.title || '')}" placeholder="napr. poslanec OZ" aria-label="Pozícia">`;
+      : `<input data-title="${u.id}" value="${h(u.title || '')}" placeholder="napr. poslanec OZ" aria-label="Pozícia">${u.role === 'deputy' ? `<label class="check small"><input type="checkbox" data-deputymayor="${u.id}" ${u.deputy_mayor ? 'checked' : ''}> zástupca starostu (nahráva údaje o odpadoch)</label>` : ''}`;
     main().innerHTML = `<h1>Používatelia a role</h1>
       <form class="panel" id="inv-form"><h3>Pozvať poslanca, starostu alebo zamestnanca</h3>
         <p class="small muted">Vytvorí účet a aktivačný odkaz platný 72 hodín. Odkaz pošlite osobe e-mailom (súkromným alebo obecným) alebo SMS. Pri aktivácii si nastaví heslo a povinné dvojfaktorové overenie (odtlačok/Face ID alebo aplikácia). Pre existujúci e-mail vygeneruje nový aktivačný odkaz (obnova prístupu).</p>
@@ -152,6 +153,7 @@ const VIEWS = {
       const t = e.target;
       if (t.dataset.role) { await api('/api/admin/users/' + t.dataset.role, { method: 'PATCH', body: { role: t.value } }); toast(t.value === 'employee' ? 'Rola zmenená. Teraz priraďte oddelenia.' : 'Rola zmenená.'); show('users'); }
       if (t.dataset.title) { await api('/api/admin/users/' + t.dataset.title, { method: 'PATCH', body: { title: t.value } }); toast('Pozícia uložená.'); }
+      if (t.dataset.deputymayor) { await api('/api/admin/users/' + t.dataset.deputymayor, { method: 'PATCH', body: { deputy_mayor: t.checked } }); toast(t.checked ? 'Nastavený ako zástupca starostu.' : 'Už nie je zástupca starostu.'); }
       if (t.dataset.council) { await api('/api/admin/users/' + t.dataset.council, { method: 'PATCH', body: { council_access: t.checked } }); toast(t.checked ? 'Prístup udelený – pri ďalšom prihlásení musí mať 2FA.' : 'Prístup odobratý.'); show('users'); }
     }));
     // oddelenie majú iba zamestnanci a administrátori (rovnako ako na serveri)

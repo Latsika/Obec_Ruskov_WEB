@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Odpady – Obec Ruskov</title>
+  <meta name="description" content="Koľko odpadu sa v obci Ruskov vyzbieralo podľa roka, mesiaca a posledného zberu. Prihlásený občan vidí vážený odpad svojej nádoby.">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/img/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/common.js" defer></script>
+  <script src="/js/waste.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#obsah">Preskočiť na obsah</a>
+<header id="site-header"></header>
+<main class="wrap block" id="obsah">
+  <div class="book-head">
+    <span class="kicker">Vážený odpad</span>
+    <h1>Odpady v obci</h1>
+    <p class="muted">Koľko odpadu sa v obci vyzbieralo. Nádoby sa pri vývoze vážia; obec zverejňuje iba súčty za celú obec.</p>
+  </div>
+  <div class="section-head waste-controls">
+    <div class="seg" role="group" aria-label="Zobrazenie">
+      <button type="button" data-mode="year" aria-pressed="true">Rok</button>
+      <button type="button" data-mode="month" aria-pressed="false">Mesiac</button>
+      <button type="button" data-mode="last" aria-pressed="false">Posledný zber</button>
+    </div>
+    <div class="inline">
+      <div class="field" id="w-year-field"><label for="w-year">Rok</label><select id="w-year"></select></div>
+      <div class="field" id="w-month-field" hidden><label for="w-month">Mesiac</label><select id="w-month"></select></div>
+    </div>
+  </div>
+  <section class="panel stack block-sm" id="mine" hidden>
+    <div class="section-head"><h3>Môj odpad</h3><span class="small muted" id="mine-bins"></span></div>
+    <div id="mine-body"></div>
+  </section>
+  <h2 id="w-title" class="block-sm">Obec spolu</h2>
+  <div class="stats" id="w-totals" aria-live="polite"><p class="muted">Načítavam…</p></div>
+  <div class="panel block-sm" id="w-chart-box">
+    <h3 id="w-chart-title">Odpad podľa mesiacov</h3>
+    <svg class="chart" id="w-chart" role="img" aria-label="Graf množstva odpadu podľa mesiacov a druhu"></svg>
+    <div class="legend" id="w-legend"></div>
+  </div>
+  <p class="small muted block-sm" id="w-note"></p>
+</main>
+<div class="tooltip" id="tooltip" role="tooltip"></div>
+<footer id="site-footer"></footer>
+</body>
+</html>

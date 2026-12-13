@@ -30,7 +30,12 @@ function client() {
     });
     req.on('error', reject); req.end(data);
   });
-  return { call, postWithHost, async refresh() { const r = await call('GET', '/api/me'); csrf = r.data.csrf; return r.data; } };
+  // surové telo (napr. CSV súbor)
+  const upload = async (url, text) => {
+    const r = await fetch(B + url, { method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'text/csv' }, body: text });
+    return { status: r.status, data: await r.json().catch(() => null) };
+  };
+  return { call, postWithHost, upload, async refresh() { const r = await call('GET', '/api/me'); csrf = r.data.csrf; return r.data; } };
 }
 // E-maily na localhoste končia ako .eml v DATA_DIR/outbox; počká, kým ich je pre adresu aspoň `count`.
 async function waitForMail(to, count) {
@@ -215,5 +220,35 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   assert.strictEqual((await matrikarka.call('GET', '/api/mail/recipients?q=Test+Ob%C4%8Dan')).data.total, 0, 'odhlásený občan nie je vo výbere');
   assert.strictEqual((await matrikarka.call('POST', '/api/mail/send', { ...msg, user_ids: [citId] })).status, 400, 'ani keď ho prehliadač pošle');
   assert.strictEqual((await cit.call('PUT', '/api/account/mail-preferences', { mail_info: true })).data.mail_info, true);
-  console.log('✓ API: odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
+  // 11) Odpady: verejné súčty, môj odpad, nahratie CSV, priradenie nádoby, skryté malé súčty
+  const sum = (await anon.call('GET', '/api/waste/summary')).data;
+  assert.ok(sum.totals.length && sum.last.length && sum.byMonth.length, 'ukážkové váženia sú verejne v súčtoch');
+  assert.ok(!JSON.stringify(sum).includes('RU-0'), 'verejne žiadne čísla nádob');
+  assert.strictEqual((await anon.call('GET', '/api/waste/mine')).status, 401);
+  const demoCit = client();
+  assert.strictEqual((await demoCit.call('POST', '/api/auth/login', { email: 'obcan@ruskov.local', password: 'Obcan-2026!' })).status, 200);
+  const dm = (await demoCit.call('GET', '/api/waste/mine')).data;
+  assert.deepStrictEqual(dm.bins, ['RU-0042']); assert.ok(dm.allTime.length && dm.last.length);
+  assert.deepStrictEqual((await cit.call('GET', '/api/waste/mine')).data.bins, [], 'cudzia nádoba nie je vidieť');
+  assert.strictEqual((await cit.upload('/api/waste/import', 'x')).status, 403, 'občan nenahráva');
+  const csv = 'datum;cislo_nadoby;druh;hmotnost_kg\n1. 3. 2001;T-1;Sklo;4,5\n2001-03-01;T-2;sklo;5\n2001-03-01;T-3;kamene;5\nzly;T-4;sklo;1\n';
+  const dry = (await matrikarka.upload('/api/waste/import?dry=1&name=test.csv', csv)).data;
+  assert.deepStrictEqual([dry.rowsNew, dry.rowsUpdated, dry.rowsRejected, dry.newBins], [2, 0, 2, 2]);
+  assert.deepStrictEqual(dry.errors.map((e) => e.line), [4, 5]);
+  assert.strictEqual((await anon.call('GET', '/api/waste/summary?year=2001')).data.totals.length, 0, 'kontrola nič neuložila');
+  const imp = (await matrikarka.upload('/api/waste/import?name=test.csv', csv)).data;
+  assert.strictEqual(imp.rowsNew, 2, JSON.stringify(imp));
+  assert.strictEqual((await matrikarka.upload('/api/waste/import?name=test.csv', csv)).data.rowsUpdated, 2, 'opätovné nahratie prepíše, nezdvojí');
+  const y2001 = (await anon.call('GET', '/api/waste/summary?year=2001')).data;
+  assert.deepStrictEqual(y2001.totals, [{ type: 'sklo', kg: null, bins: 2 }], 'súčet z 2 nádob sa nezobrazí');
+  assert.strictEqual((await matrikarka.upload('/api/waste/import', 'nic;tu;nie\n1;2;3')).status, 400);
+  assert.strictEqual((await matrikarka.call('PUT', '/api/waste/bins/T-1', { email: reg.email })).status, 403, 'nádoby priraďuje iba admin');
+  assert.strictEqual((await adm.call('PUT', '/api/waste/bins/T-1', { email: 'matrika@ruskov.local' })).status, 400, 'iba občanovi');
+  assert.strictEqual((await adm.call('PUT', '/api/waste/bins/T-1', { email: reg.email })).status, 200);
+  const citWaste = (await cit.call('GET', '/api/waste/mine?year=2001')).data;
+  assert.deepStrictEqual(citWaste.bins, ['T-1']); assert.deepStrictEqual(citWaste.period, [{ type: 'sklo', kg: 4.5, collections: 1 }]);
+  assert.strictEqual((await adm.call('GET', '/api/waste/admin?q=T-1')).data.bins[0].email, reg.email);
+  assert.strictEqual((await matrikarka.call('GET', '/api/waste/admin')).data.bins, null, 'zamestnanec nevidí e-maily pri nádobách');
+  assert.strictEqual((await anon.call('POST', '/api/waste/ingest', { records: [] })).status, 404, 'API firmy je bez tokenu vypnuté');
+  console.log('✓ API: odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, priradenie nádob), odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
 })().catch((e) => { console.error('✗', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
