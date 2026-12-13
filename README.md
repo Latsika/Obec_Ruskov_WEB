@@ -108,6 +108,7 @@ Solution design digitalizácie obce (fázy, architektúra, legislatíva, roadmap
 ## Štruktúra
 
 ```
+AGENTS.md            pravidlá pre AI agentov (role, schvaľovanie, testy, dokumentácia)
 server.js            HTTP server, router, celé API
 lib/config.js        konfigurácia (.env)
 lib/db.js            SQLite schéma, migrácie, ukážkové dáta
