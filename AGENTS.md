@@ -192,3 +192,9 @@ Parallelize only independent tasks with clear ownership, nonconflicting write sc
 
 ### 13.4 Conflict resolution and completion
 Resolve factual disagreements using reproducible evidence, approved requirements and relevant tests. Security takes precedence in PRIO1 conflicts. Ask PO about unresolved questions or product tradeoffs; no agent may silently choose a product direction. The task owner (or A01 when engaged) records decisions, handoffs, gate evidence and final status. Optional orchestration never makes mandatory governance optional.
+
+## 14. Project-specific notes (Obec Ruskov)
+- Language: communicate with the PO in Slovak in this project. This overrides
+  the English communication rule in the PO's global instructions.
+  Code identifiers and comments stay in English (section 10). Existing Slovak
+  user-facing texts and README remain in Slovak.
