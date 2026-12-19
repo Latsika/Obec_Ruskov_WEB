@@ -642,6 +642,9 @@ ol.steps { padding-left: 1.2rem; } ol.steps li { margin-bottom: .3rem; }
 .contact-card p { margin: .1rem 0; font-size: .9rem; overflow-wrap: anywhere; }
 .contact-card a { display: inline-flex; gap: .35rem; align-items: center; }
 .contact-card a svg { width: 15px; height: 15px; flex: none; }
+.contact-card .contact-tel { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .45rem; overflow-wrap: normal; }
+.contact-card .contact-tel a span { white-space: nowrap; }
+.contact-card .contact-tel > .muted { font-size: inherit; }
 .contact-photo { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; flex: none; background: var(--bg-2); }
 .avatar.xl { width: 72px; height: 72px; font-size: 1.3rem; }
 .dept-contacts { display: grid; gap: .5rem; margin: .8rem 0 1rem; }
@@ -675,4 +678,22 @@ ol.steps { padding-left: 1.2rem; } ol.steps li { margin-bottom: .3rem; }
   .btn { white-space: normal; line-height: 1.25; text-align: center; }
   .header-actions .btn { white-space: nowrap; }
   .wrap { width: min(1200px, 100% - 1.5rem); }
+}
+
+/* Reporty pre vedenie obce a poslancov */
+.report-form .chips { margin: 0 0 1rem; }
+.report-doc { margin-top: 1rem; }
+.report-head h2 { margin: 0 0 .2rem; }
+.report-section { margin: 1.25rem 0; }
+.report-section h3 { font-size: 1.05rem; margin: 0 0 .5rem; }
+.report-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.report-table th[scope="row"] { font-weight: 500; text-align: left; }
+@media print {
+  body.printing-report * { visibility: hidden !important; }
+  body.printing-report #report-out, body.printing-report #report-out * { visibility: visible !important; }
+  body.printing-report #report-out { position: absolute; left: 0; top: 0; width: 100%; color: #000; }
+  body.printing-report .report-section { break-inside: avoid; }
+  body.printing-report .report-table { border-collapse: collapse; width: 100%; }
+  body.printing-report .report-table th, body.printing-report .report-table td { border: 1px solid #000; padding: .1cm .2cm; }
+  body.printing-report .stat { border: 1px solid #000; }
 }

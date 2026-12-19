@@ -81,6 +81,8 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Poslať mail všetkým kontám s odberom (posiela zamestnanec, redaktor, starosta, admin) | http://localhost:3000/admin#mail |
 | Podateľňa: podať na úrad, moje podania (prihlásený) | http://localhost:3000/podanie |
 | Podateľňa úradu: spoločný zoznam, moje oddelenia, pridelené mne | http://localhost:3000/admin#filings |
+| Reporty pre starostu, zástupcu a admina (súhrnné čísla) | http://localhost:3000/admin#reports |
+| Reporty pre poslancov (súhrnné čísla) | http://localhost:3000/zastupitelstvo#reporty |
 | Kontakty na zamestnancov úradu | http://localhost:3000/kontakty |
 | Kontakty a oddelenia: správa (iba admin) | http://localhost:3000/admin#contacts |
 | Odpady: súčty za obec a môj odpad | http://localhost:3000/odpady |
@@ -131,6 +133,7 @@ lib/waste-owners.js  platitelia (majitelia nádob): občan, podnikateľ – FO, 
                      párovacie kódy, návrhy spárovania, import platiteľov z CSV
 lib/contacts.js      kontakty na zamestnancov s fotkou (súhlas so zverejnením, odstránenie skrytých údajov z fotky)
 lib/filings.js       elektronická podateľňa: podania, spoločný zoznam, prevzatie, pridelenie, posunutie, stavy, odpovede, história
+lib/reports.js       reporty pre vedenie obce a poslancov: iba súhrnné čísla za obdobie, tlač a CSV
 lib/imgclean.js      odstránenie skrytých údajov z fotiek (prísne pre kontakty, mierne pre podnety)
 lib/departments.js   oddelenia úradu: správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného
 lib/profile.js       údaje konta občana (typ, meno, adresa v obci, firemné údaje) pri registrácii a v Konte
@@ -221,6 +224,19 @@ Hotové etapy A (podania), B (prílohy, potvrdenie o prijatí) a C (lehoty a upo
 - **Prehľad** (starosta, zástupca starostu, admin; v záložke Podateľňa tlačidlo *Prehľad*): otvorené, neprevzaté, po lehote, s lehotou do 5 dní a vybavené za 30 dní; podľa oddelení vrátane priemerného počtu dní na vybavenie, kto koľko podaní vybavuje a zoznam podaní po lehote. Iba na čítanie, podanie sa dá otvoriť.
 - **Export pre registratúru** (každý, kto pracuje v podateľni; iba podania, ktoré vidí, aj uzavreté): CSV za obdobie podľa dátumu prijatia, UTF-8 s BOM a bodkočiarkami pre Excel. Stĺpce: číslo, prijaté, podávateľ, e-mail, oddelenie, predmet, stav, vybavuje, lehota, uzavreté, počet príloh, odtlačok obsahu. Bunky začínajúce na `=`, `+`, `-`, `@` dostanú apostrof, aby ich Excel nespustil ako vzorec. Každý export sa zapíše do auditu.
 - Formálne podania s právnym účinkom (správne konanie, dane, stavebné veci) idú cez slovensko.sk alebo DCOM; formulár na to upozorňuje.
+
+## Reporty pre vedenie obce a poslancov
+- Kto ich vidí: **starosta, zástupca starostu, poslanci a admin** (*Administrácia → Reporty*; poslanci v *Zastupiteľstve → Reporty*). Zamestnanci ani občania nie.
+- **Iba súhrnné čísla, bez osobných údajov občanov** (rozhodnutie PO, 19. 12. 2026): žiadne mená, e-maily, adresy ani texty podaní a podnetov. Podrobnosti ostávajú v nástrojoch úradu (napr. *Prehľad* v Podateľni pre starostu a zástupcu).
+- Obdobie od – do (najviac 2 roky), rýchla voľba tento/minulý mesiac a tento/minulý rok. Výstup na webe, **Tlačiť / PDF** (Tlačiť → Uložiť ako PDF) a **Stiahnuť CSV** pre Excel (UTF-8 s BOM, bodkočiarky, ochrana pred vzorcami). Každé stiahnutie CSV sa zapíše do auditu.
+- Reporty:
+  - **Vybavení ľudia na úrade** – vybavené termíny spolu, priemer za úradný deň, najviac za deň, objednaní online (rezervoval si sám) oproti zapísaným úradom, neprišli, zrušené, priemerná dĺžka návštevy; po dňoch a podľa oddelenia a služby.
+  - **Podnety občanov** – prijaté, uzavreté, priemerný čas do uzavretia (od prijatia po poslednú zmenu stavu), otvorené; podľa stavu a kategórie.
+  - **Podateľňa** – prijaté, uzavreté, uzavreté v lehote, priemerný čas vybavenia, momentálne po lehote; podľa stavu a oddelenia.
+  - **Lehoty a čas vybavenia** – po mesiacoch: podania uzavreté, v lehote, priemer dní; podnety uzavreté a priemer dní.
+  - **Odpady a poplatky** – kg podľa druhu a po mesiacoch, porovnanie s rovnakým obdobím minulého roka, nádoby, platitelia podľa typu; poplatky za rok konca obdobia: predpis, zaplatené, súčet nedoplatkov a preplatkov (dočasný vzorec, kým nebude VZN).
+  - **Využívanie elektronických služieb** – kontá občanov, termíny online, podania cez podateľňu, podnety od prihlásených, spárovaní platitelia. Návštevníci webu sa nesledujú.
+  - **Doprava na vstupoch do obce** – vozidlá spolu, nákladné, priemer za deň, najrušnejší deň; podľa vstupu a po mesiacoch.
 
 ## Kontakty na zamestnancov (`/kontakty`)
 - Stránka **Kontakty** zobrazí zamestnancov podľa oddelení: fotka (alebo iniciály), meno s titulom, pozícia, služobný telefón, mobil a e-mail. Pri oddelení je aj jeho spoločný telefón, e-mail a miesto. Kontakt vo viacerých oddeleniach je v každom z nich. **Oddelenie je pri kontakte povinné**, aby občan vedel, kam píše. Odkaz *Kontakt* v menu vedie sem, úradné hodiny a adresa ostávajú v pätičke.

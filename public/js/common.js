@@ -88,8 +88,8 @@ function contactCard(c) {
   const name = contactName(c); const email = decodeEmail(c.email_enc);
   const photo = c.photo ? `<img class="contact-photo" src="${h(c.photo)}" alt="" width="72" height="72" loading="lazy">` : avatar({ id: c.id, name: c.first_name + ' ' + c.last_name }, 'xl');
   return `<article class="contact-card">${photo}<div><h3>${h(name)}</h3><p class="muted">${h(c.position)}</p>
-    ${c.phone ? `<p><a href="${h(telHref(c.phone))}">${I.phone}${h(c.phone)}</a></p>` : ''}
-    ${c.mobile ? `<p><a href="${h(telHref(c.mobile))}">${I.phone}${h(c.mobile)} <span class="muted small">(mobil)</span></a></p>` : ''}
+    ${c.phone ? `<p class="contact-tel"><a href="${h(telHref(c.phone))}">${I.phone}<span>${h(c.phone)}</span></a></p>` : ''}
+    ${c.mobile ? `<p class="contact-tel"><a href="${h(telHref(c.mobile))}">${I.phone}<span>${h(c.mobile)}</span></a><span class="muted">mobil</span></p>` : ''}
     ${email ? `<p><a href="mailto:${h(email)}">${h(email)}</a></p>` : ''}</div></article>`;
 }
 const DAYS_SHORT = ['', 'Po', 'Ut', 'St', 'Št', 'Pi', 'So', 'Ne'];

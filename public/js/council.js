@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   api('/api/council/podnety').then((r) => { const n = r.podnety.filter((p) => p.status === 'prijaty').length; $('#podnety-count').hidden = !n; $('#podnety-count').textContent = n; }).catch(() => {});
   if (session.user.role === 'mayor') { const a = document.createElement('a'); a.href = '/admin#mail'; a.className = 'btn btn-ghost btn-sm'; a.textContent = 'Poslať mail'; $('.council-head .seg').after(a); }
   if (session.user.role === 'mayor' || session.user.deputyMayor) { const a = document.createElement('a'); a.href = '/admin#waste'; a.className = 'btn btn-ghost btn-sm'; a.textContent = 'Odpady – nahrať údaje'; $('.council-head .seg').after(a); }
+  if (REPORT_READERS.includes(session.user.role)) $('.council-head [data-view="reports"]').hidden = false;
   $$('.council-head [data-view]').forEach((b) => b.addEventListener('click', () => go(b.dataset.view)));
   route(); addEventListener('hashchange', route);
   setInterval(() => { if (!document.hidden && C.view === 'threads') refresh(); }, 20_000);
@@ -23,13 +24,14 @@ function route() {
   else if (hsh === '#podnety' || /^#p\d+$/.test(hsh)) go('podnety', false, /^#p\d+$/.test(hsh) ? +hsh.slice(2) : null);
   else if (hsh === '#zaznamy') go('ledger', false);
   else if (hsh === '#clenovia') go('members', false);
+  else if (hsh === '#reporty' && REPORT_READERS.includes(session.user.role)) go('reports', false);
   else go('threads', false, /^#t\d+$/.test(hsh) ? +hsh.slice(2) : null);
 }
 function go(view, push = true, threadId = null) {
   C.view = view;
   $$('.council-head [data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === view));
-  if (push) history.replaceState(null, '', { meetings: '#zasadnutia', members: '#clenovia', podnety: '#podnety', ledger: '#zaznamy' }[view] || '#');
-  ({ threads: () => showThreads(threadId), meetings: showMeetings, members: showMembers, podnety: () => showPodnety(threadId), ledger: showLedger })[view]();
+  if (push) history.replaceState(null, '', { meetings: '#zasadnutia', members: '#clenovia', podnety: '#podnety', ledger: '#zaznamy', reports: '#reporty' }[view] || '#');
+  ({ threads: () => showThreads(threadId), meetings: showMeetings, members: showMembers, podnety: () => showPodnety(threadId), ledger: showLedger, reports: () => renderReports($('#council-main'), { heading: 'h2' }).catch((e) => { $('#council-main').innerHTML = `<div class="form-error">${h(e.message)}</div>`; }) })[view]();
 }
 const ago = (s) => { const d = new Date(s.replace(' ', 'T') + 'Z'); const m = (Date.now() - d) / 60e3;
   return m < 1 ? 'teraz' : m < 60 ? `pred ${Math.floor(m)} min` : m < 1440 ? d.toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('sk-SK', { day: 'numeric', month: 'numeric' }); };

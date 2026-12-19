@@ -643,6 +643,7 @@ const wasteOwners = require('./lib/waste-owners')({ route, need, json, HttpError
 
 // ---- elektronická podateľňa (podania občanov, spoločný zoznam, pridelenie oddeleniu alebo zamestnancovi)
 require('./lib/filings')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, checkUpload, notify: queue.notify, mailer, getSettings, siteOrigin });
+require('./lib/reports')({ route, need, json, HttpError, db, audit, feeFor }); // reporty pre vedenie obce a poslancov (iba súhrnné čísla)
 
 // ---- kontakty na zamestnancov s fotkou a oddelenia úradu (spravuje admin)
 require('./lib/departments')({ route, need, json, HttpError, readJson, db, audit, sec });
