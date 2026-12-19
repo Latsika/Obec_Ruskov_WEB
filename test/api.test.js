@@ -35,7 +35,9 @@ function client() {
     const r = await fetch(B + url, { method, headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'text/csv' }, body: text });
     return { status: r.status, data: await r.json().catch(() => null) };
   };
-  return { call, postWithHost, upload, async refresh() { const r = await call('GET', '/api/me'); csrf = r.data.csrf; return r.data; } };
+  // stiahnutie binárneho súboru (hlavičky + telo)
+  const raw = async (method, url) => { const r = await fetch(B + url, { method, headers: { Cookie: cookie } }); return { status: r.status, headers: r.headers, body: Buffer.from(await r.arrayBuffer()) }; };
+  return { call, postWithHost, upload, raw, async refresh() { const r = await call('GET', '/api/me'); csrf = r.data.csrf; return r.data; } };
 }
 // E-maily na localhoste končia ako .eml v DATA_DIR/outbox; počká, kým ich je pre adresu aspoň `count`.
 async function waitForMail(to, count) {
@@ -579,12 +581,61 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   const delVedenie = await adm.call('DELETE', `/api/admin/departments/${vedenieDept}`);
   assert.deepStrictEqual([delVedenie.status, /podanie/.test(delVedenie.data.error)], [409, true], 'oddelenie s podaniami sa nedá zmazať');
   assert.deepStrictEqual((await demoCit.call('GET', '/api/filings/mine')).data.filings.map((x) => x.code).sort(), [f1.code, f2.code].sort());
+  // etapa B: prílohy (nahratie, kontrola, nemennosť, oprávnenia) a potvrdenie o prijatí
+  const upFile = (c, name, buf) => c.upload(`/api/filings/files?filename=${encodeURIComponent(name)}`, buf, 'POST');
+  const pdf = Buffer.from('%PDF-1.4\n% test\n%%EOF');
+  assert.strictEqual((await upFile(anon, 'a.pdf', pdf)).status, 401, 'iba prihlásený');
+  assert.strictEqual((await upFile(demoCit, 'virus.exe', pdf)).status, 400, 'nepovolený formát');
+  assert.strictEqual((await upFile(demoCit, 'doklad.pdf', Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]))).status, 400, 'obsah nezodpovedá prípone');
+  // nad 25 MB: server odpovie 413 a spojenie ukončí (klient to môže vidieť aj ako prerušené spojenie)
+  const big = await upFile(demoCit, 'velky.pdf', Buffer.concat([pdf, Buffer.alloc(25 * 1024 * 1024)])).catch(() => ({ status: 'prerušené' }));
+  assert.ok([413, 'prerušené'].includes(big.status), 'nad 25 MB sa neuloží');
+  assert.strictEqual((await demoCit.call('GET', '/api/filings/mine')).status, 200);
+  const exifJpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 7]), Buffer.from('JFIF\0'), Buffer.from([0xff, 0xe1, 0, 0x11]), Buffer.from('Exif\0\0GPS48.70N'), Buffer.from([0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9])]);
+  const pf1 = (await upFile(demoCit, 'žiadosť.pdf', pdf)).data.file; const pf2 = (await upFile(demoCit, 'foto.jpg', exifJpg)).data.file;
+  assert.ok(pf1.id && pf2.id, 'nahraté');
+  assert.strictEqual((await fetch(B + `/api/filings/files/${pf1.id}`)).status, 401);
+  assert.strictEqual((await cit.call('GET', `/api/filings/files/${pf1.id}`)).status, 404, 'cudzí neodoslaný súbor');
+  assert.strictEqual((await cit.call('DELETE', `/api/filings/files/${pf1.id}`)).status, 404, 'cudzí súbor sa nedá odobrať');
+  const extra = (await upFile(demoCit, 'navyse.pdf', pdf)).data.file;
+  assert.strictEqual((await demoCit.call('DELETE', `/api/filings/files/${extra.id}`)).status, 200, 'neodoslanú prílohu možno odobrať');
+  const six = [];
+  for (let i = 0; i < 6; i++) six.push((await upFile(demoCit, `s${i}.pdf`, pdf)).data.file.id);
+  assert.strictEqual((await file({ subject: 'Priveľa príloh', body: 'Dlhší text podania.', file_ids: six })).status, 400, 'najviac 5 príloh');
+  for (const id of six) await demoCit.call('DELETE', `/api/filings/files/${id}`);
+  const f3res = await file({ subject: 'Žiadosť s prílohami', body: 'Prikladám žiadosť a fotku.', department_id: matrikaDept, file_ids: [pf1.id, pf2.id] });
+  assert.strictEqual(f3res.status, 201, JSON.stringify(f3res.data));
+  const f3 = f3res.data.filing;
+  assert.strictEqual((await file({ subject: 'Znova', body: 'Tá istá príloha druhýkrát.', file_ids: [pf1.id] })).status, 400, 'odoslaná príloha sa nedá použiť znova');
+  const rc = (await demoCit.call('GET', `/api/filings/mine/${f3.code}/receipt`)).data.receipt;
+  assert.ok(/^[0-9a-f]{64}$/.test(rc.content_sha256) && rc.files.length === 2 && rc.code === f3.code && rc.files[0].sha256.length === 64, 'potvrdenie s prílohami a odtlačkom');
+  assert.strictEqual((await cit.call('GET', `/api/filings/mine/${f3.code}/receipt`)).status, 404, 'cudzie potvrdenie nie');
+  assert.strictEqual((await matrikarka.call('GET', `/api/staff/filings/${f3.id}/receipt`)).data.receipt.code, f3.code, 'úrad vytlačí potvrdenie');
+  const f3view = (await matrikarka.call('GET', `/api/staff/filings/${f3.id}`)).data;
+  assert.deepStrictEqual(f3view.events[0].files.map((x) => x.filename).sort(), ['foto.jpg', 'žiadosť.pdf'], 'prílohy pri podaní');
+  assert.strictEqual((await varga.call('GET', `/api/filings/files/${pf1.id}`)).status, 404, 'zamestnanec iného oddelenia prílohu nestiahne');
+  const cleaned = await matrikarka.raw('GET', `/api/filings/files/${pf2.id}`);
+  assert.strictEqual(cleaned.status, 200);
+  assert.match(cleaned.headers.get('content-disposition'), /^attachment;/, 'vždy na stiahnutie');
+  assert.ok(!cleaned.body.includes(Buffer.from('GPS')) && cleaned.body.includes(Buffer.from('JFIF')), 'z fotky sú odstránené skryté údaje');
+  const ans = (await upFile(matrikarka, 'potvrdenie.pdf', pdf)).data.file;
+  assert.strictEqual((await sf(matrikarka, f3.id, 'reply', { text: 'Posielam potvrdenie.', file_ids: [ans.id] })).status, 200, 'odpoveď s prílohou');
+  const citEvents = (await demoCit.call('GET', `/api/filings/mine/${f3.code}`)).data.events;
+  const ansEvent = citEvents.find((e) => e.kind === 'reply');
+  assert.strictEqual(ansEvent.files[0].filename, 'potvrdenie.pdf', 'občan vidí prílohu odpovede');
+  assert.strictEqual((await demoCit.raw('GET', `/api/filings/files/${ans.id}`)).status, 200, 'občan stiahne prílohu od úradu');
+  const cf = (await upFile(demoCit, 'doplnok.pdf', pdf)).data.file;
+  assert.strictEqual((await demoCit.call('POST', `/api/filings/mine/${f3.code}/reply`, { text: '', file_ids: [cf.id] })).status, 200, 'doplnenie iba prílohou');
   const rawF = new DatabaseSync(path.join(dir, 'ruskov.db'));
+  assert.throws(() => rawF.exec(`DELETE FROM filing_files WHERE id = '${pf1.id}'`), /nedá zmazať/);
+  assert.throws(() => rawF.exec(`UPDATE filing_files SET filing_id = NULL WHERE id = '${pf1.id}'`), /nedá presunúť/);
+  assert.throws(() => rawF.exec(`UPDATE filing_files SET sha256 = 'x' WHERE id = '${pf1.id}'`), /nedá prepísať/);
+  assert.throws(() => rawF.exec(`UPDATE filings SET content_sha256 = 'x' WHERE id = ${f3.id}`), /nedá prepísať/);
   assert.throws(() => rawF.exec('DELETE FROM filings'), /nedá zmazať/);
   assert.throws(() => rawF.exec("UPDATE filings SET body = 'prepísané'"), /nedá prepísať/);
   assert.throws(() => rawF.exec('DELETE FROM filing_events'), /nedá zmazať/);
   assert.throws(() => rawF.exec("UPDATE filing_events SET text = 'prepísané'"), /nedá prepísať/);
   rawF.close();
   assert.strictEqual((await fetch(B + '/podanie')).status, 200, 'stránka Podateľňa');
-  console.log('✓ API: podateľňa (oddelenie alebo spoločný zoznam, prevzatie, posunutie, odpoveď a doplnenie, stavy, zástupca starostu, nemenná história), oddelenia (správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného), kontakty na zamestnancov (iba admin, povinné oddelenie, fotka so súhlasom bez skrytých údajov, zakódovaný e-mail), odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob, podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a paušál, párovací kód (domácnosť, prevádzky s rovnakým IČO, upozornenie, odpojenie občanom, obmedzenie pokusov), registrácia s typom, adresou a kódom, Moje údaje, návrhy spárovania, import platiteľov z CSV, menovci st./ml., spárovanie a odpojenie kont, priradenie nádob, výmena čipu, veľkosti, ceny, preplatok a nedoplatok), odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
+  console.log('✓ API: podateľňa (prílohy s kontrolou a nemennosťou, potvrdenie o prijatí s odtlačkom, oddelenie alebo spoločný zoznam, prevzatie, posunutie, odpoveď a doplnenie, stavy, zástupca starostu, nemenná história), oddelenia (správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného), kontakty na zamestnancov (iba admin, povinné oddelenie, fotka so súhlasom bez skrytých údajov, zakódovaný e-mail), odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob, podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a paušál, párovací kód (domácnosť, prevádzky s rovnakým IČO, upozornenie, odpojenie občanom, obmedzenie pokusov), registrácia s typom, adresou a kódom, Moje údaje, návrhy spárovania, import platiteľov z CSV, menovci st./ml., spárovanie a odpojenie kont, priradenie nádob, výmena čipu, veľkosti, ceny, preplatok a nedoplatok), odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
 })().catch((e) => { console.error('✗', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

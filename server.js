@@ -642,7 +642,7 @@ const { feeFor } = require('./lib/waste-fees')({ route, need, json, HttpError, r
 const wasteOwners = require('./lib/waste-owners')({ route, need, json, HttpError, readJson, readBody, db, audit, feeFor, sec, clientIp, notify: queue.notify });
 
 // ---- elektronická podateľňa (podania občanov, spoločný zoznam, pridelenie oddeleniu alebo zamestnancovi)
-require('./lib/filings')({ route, need, json, HttpError, readJson, db, audit, sec, notify: queue.notify, mailer, getSettings, siteOrigin });
+require('./lib/filings')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, checkUpload, notify: queue.notify, mailer, getSettings, siteOrigin });
 
 // ---- kontakty na zamestnancov s fotkou a oddelenia úradu (spravuje admin)
 require('./lib/departments')({ route, need, json, HttpError, readJson, db, audit, sec });
@@ -675,7 +675,13 @@ function serveStatic(req, res, pathname) {
 }
 
 // ---------------------------------------------------------------- server
+// Celá požiadavka (aj s telom) musí doraziť do 2 minút; nahrávanie príloh (route s opts.longUpload) do 10 minút.
+const REQUEST_TIMEOUT_MS = 120_000;
+const UPLOAD_TIMEOUT_MS = 600_000;
+const armBodyTimer = (req, ms) => setTimeout(() => { if (!req.complete) req.destroy(); }, ms).unref();
 const server = http.createServer(async (req, res) => {
+  let bodyTimer = armBodyTimer(req, REQUEST_TIMEOUT_MS);
+  res.on('close', () => clearTimeout(bodyTimer));
   sec.securityHeaders(res, cfg);
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   try {
@@ -686,6 +692,7 @@ const server = http.createServer(async (req, res) => {
     if (!apiLimiter.hit(clientIp(req)).allowed) throw new HttpError(429, 'Príliš veľa požiadaviek.');
     const r = routes.find((x) => x.method === req.method && x.re.test(url.pathname));
     if (!r) throw new HttpError(404, 'Neznáma adresa API.');
+    if (r.opts.longUpload) { clearTimeout(bodyTimer); bodyTimer = armBodyTimer(req, UPLOAD_TIMEOUT_MS); }
     const m = url.pathname.match(r.re);
     const ctx = { req, res, url, opts: r.opts, session: loadSession(req), params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])) };
 
@@ -704,7 +711,7 @@ const server = http.createServer(async (req, res) => {
     json(res, status, { error: status >= 500 && !e.status ? 'Interná chyba servera.' : e.message, ...(e.code && e.status ? { code: e.code } : {}) });
   }
 });
-server.requestTimeout = 120_000;
+server.requestTimeout = UPLOAD_TIMEOUT_MS; // tvrdý strop Node.js; bežné požiadavky stráži REQUEST_TIMEOUT_MS vyššie
 server.headersTimeout = 20_000;
 
 // ---------------------------------------------------------------- štart

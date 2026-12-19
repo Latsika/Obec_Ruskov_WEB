@@ -338,3 +338,83 @@ document.addEventListener('click', async (e) => {
   if (!e.target.closest('[data-install]') || !installEvt) return;
   installEvt.prompt(); await installEvt.userChoice; installEvt = null; document.querySelectorAll('[data-install]').forEach((b) => { b.hidden = true; });
 });
+
+// ---------- Prílohy podateľne (spoločné pre občana aj úrad) ----------
+// Každý súbor sa nahrá samostatne s priebehom (XMLHttpRequest – fetch priebeh nahrávania nevie); do odoslania sa dá odobrať.
+const FILING_FILE_MAX = 25 * 1024 * 1024;
+const FILING_FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx,.odt,.ods';
+function uploadFilingFile(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/filings/files?filename=${encodeURIComponent(file.name)}`);
+    if (session.csrf) xhr.setRequestHeader('X-CSRF-Token', session.csrf);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100)); };
+    xhr.onload = () => {
+      let data = null; try { data = JSON.parse(xhr.responseText); } catch { /* nie JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data.file); else reject(new Error(data?.error || `Chyba ${xhr.status}`));
+    };
+    xhr.onerror = () => reject(new Error('Nahrávanie sa prerušilo. Skontrolujte pripojenie a skúste to znova.'));
+    xhr.send(file);
+  });
+}
+// Vloží do `root` výber súborov; vráti { ids(), busy(), reset() }.
+function attachmentPicker(root, { max = 5 } = {}) {
+  const files = []; // { key, name, size, id, progress, error }
+  let seq = 0;
+  root.innerHTML = `<div class="field"><label>Prílohy (nepovinné, najviac ${max} súborov, každý do 25 MB)</label>
+    <input type="file" multiple accept="${FILING_FILE_ACCEPT}" class="ap-input"><p class="hint">PDF, JPG, PNG, DOCX, XLSX, ODT, ODS. Po odoslaní sa príloha už nedá zmazať.</p>
+    <ul class="ap-list"></ul></div>`;
+  const list = root.querySelector('.ap-list'); const input = root.querySelector('.ap-input');
+  const render = () => {
+    list.innerHTML = files.map((f) => `<li data-key="${f.key}"><span>${h(f.name)} <span class="muted small">${fmtBytes(f.size)}</span></span>
+      <span class="small ${f.error ? 'overdue' : 'muted'}">${f.error ? h(f.error) : f.id ? 'nahraté' : `${f.progress} %`}</span>
+      <button type="button" class="btn btn-ghost btn-sm" data-remove="${f.key}" ${!f.id && !f.error ? 'disabled' : ''}>Odobrať</button></li>`).join('');
+  };
+  input.addEventListener('change', () => {
+    for (const file of input.files) {
+      if (files.length >= max) { toast(`Najviac ${max} súborov.`, true); break; }
+      const item = { key: ++seq, name: file.name, size: file.size, id: null, progress: 0, error: '' };
+      files.push(item);
+      if (file.size > FILING_FILE_MAX) { item.error = 'väčší ako 25 MB'; continue; }
+      uploadFilingFile(file, (p) => { item.progress = p; render(); })
+        .then((saved) => { item.id = saved.id; render(); })
+        .catch((e) => { item.error = e.message; render(); });
+    }
+    input.value = ''; render();
+  });
+  list.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-remove]'); if (!b) return;
+    const i = files.findIndex((f) => f.key === Number(b.dataset.remove)); if (i < 0) return;
+    const [item] = files.splice(i, 1); render();
+    if (item.id) api(`/api/filings/files/${item.id}`, { method: 'DELETE' }).catch(() => {});
+  });
+  return {
+    ids: () => files.filter((f) => f.id).map((f) => f.id),
+    busy: () => files.some((f) => !f.id && !f.error),
+    failed: () => files.some((f) => f.error),
+    reset: () => { files.length = 0; render(); },
+  };
+}
+// Zoznam príloh pri správe v histórii (odkaz na stiahnutie).
+const filingFilesList = (files) => (files?.length ? `<ul class="ap-files">${files.map((f) => `<li><a href="/api/filings/files/${h(f.id)}" download>${h(f.filename)}</a> <span class="muted small">${fmtBytes(f.size)}</span></li>`).join('')}</ul>` : '');
+// Potvrdenie o prijatí: vytlačí sa iba potvrdenie (štýl .print-letter); prehliadač ponúkne aj „Uložiť ako PDF“.
+function printFilingReceipt(r) {
+  let el = document.querySelector('body > .print-letter');
+  if (!el) { el = document.createElement('div'); el.className = 'print-letter'; document.body.append(el); }
+  const when = new Date(String(r.created_at).replace(' ', 'T') + 'Z').toLocaleString('sk-SK', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  el.innerHTML = `<h2>${h(r.municipality)} – potvrdenie o prijatí podania</h2>
+    <p>${h(r.address || '')}</p>
+    <table class="receipt-table">
+      <tr><th>Číslo podania</th><td><strong>${h(r.code)}</strong></td></tr>
+      <tr><th>Prijaté</th><td>${h(when)}</td></tr>
+      <tr><th>Podávateľ</th><td>${h(r.citizen_name)} (${h(r.citizen_email)})</td></tr>
+      <tr><th>Smerovanie</th><td>${h(r.routed)}</td></tr>
+      <tr><th>Predmet</th><td>${h(r.subject)}</td></tr>
+      <tr><th>Prílohy</th><td>${r.files.length ? r.files.map((f) => `${h(f.filename)} (${fmtBytes(f.size)})<br><small>SHA-256: ${h(f.sha256)}</small>`).join('<br>') : 'bez príloh'}</td></tr>
+      ${r.content_sha256 ? `<tr><th>Odtlačok obsahu (SHA-256)</th><td><small>${h(r.content_sha256)}</small></td></tr>` : ''}
+    </table>
+    <p><small>Odtlačok obsahu slúži na overenie, že podanie a jeho prílohy sa po prijatí nezmenili. Potvrdenie vytvoril elektronický systém obce.</small></p>`;
+  document.body.classList.add('printing-letter');
+  window.addEventListener('afterprint', () => document.body.classList.remove('printing-letter'), { once: true });
+  window.print();
+}
