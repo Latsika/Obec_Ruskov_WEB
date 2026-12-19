@@ -379,7 +379,7 @@ npm test
 - Občan si sám stiahne svoje údaje (čl. 15/20) a sám zruší konto (čl. 17). Jeho história sa pseudonymizuje.
 - `PRAGMA secure_delete` prepíše vymazané údaje nulami.
 - Kamery: verejne iba prehľadové zábery, doprava sa počíta v zariadení a na server idú iba čísla.
-- Text na `/ochrana-udajov` je **šablóna**. Musí ju doplniť a schváliť DPO obce. Pri kamerovom systéme treba posúdiť aj potrebu DPIA.
+- Text na `/ochrana-udajov` je **šablóna**. Musí ju doplniť a schváliť DPO obce. Časť *Odpady a poplatok za odpad* je samostatne označený návrh; právny základ a doby uchovávania označené [overiť] doplní DPO a po schválení treba zvýšiť `CONSENT_VERSION`. Pri kamerovom systéme treba posúdiť aj potrebu DPIA.
 
 ## Zálohovanie (3-2-1)
 
