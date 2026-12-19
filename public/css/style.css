@@ -623,3 +623,11 @@ ol.steps { padding-left: 1.2rem; } ol.steps li { margin-bottom: .3rem; }
 .account-panel hr { border: 0; border-top: 1px solid var(--line); margin: .3rem 0; }
 .account-who { padding: .55rem .7rem .7rem; display: grid; gap: .15rem; }
 .account-who span { font-size: .8rem; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* Párovací list pre platiteľa za odpad: pri tlači sa zobrazí iba list */
+.print-letter { display: none; }
+@media print {
+  body.printing-letter > * { display: none !important; }
+  body.printing-letter > .print-letter { display: block !important; color: #000; font-size: 12pt; padding: 1cm; }
+  .print-letter .pair-code { font: 700 22pt/1.2 ui-monospace, monospace; letter-spacing: .12em; border: 2px solid #000; padding: .3cm .5cm; display: inline-block; margin: .4cm 0; }
+}

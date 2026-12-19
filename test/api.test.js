@@ -356,6 +356,36 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   assert.strictEqual(regFee.length, 3, 'domácnosť a dve prevádzky pod jedným kontom');
   assert.deepStrictEqual((await cit.call('GET', '/api/waste/mine?year=2001')).data.bins, ['T-1', 'T-2']);
   for (const id of premises) { const accs = (await matrikarka.call('GET', `/api/waste/owners/${id}`)).data.accounts; assert.strictEqual((await matrikarka.call('DELETE', `/api/waste/owners/${id}/accounts/${accs[0].id}`)).status, 200); }
+  // párovací kód: úrad ho vytvorí, občan ho zadá; platí pre domácnosť, pri firme pre všetky prevádzky s rovnakým IČO
+  const pair = (who, code, confirm) => who.call('POST', '/api/waste/pair', confirm ? { code, confirm: true } : { code });
+  await demoCit.refresh(); // bezpečnostný token pre POST
+  assert.strictEqual((await cit.call('POST', `/api/waste/owners/${ownerId}/pair-code`)).status, 403, 'občan kód nevytvára');
+  const pc1 = (await matrikarka.call('POST', `/api/waste/owners/${ownerId}/pair-code`)).data;
+  assert.match(pc1.code, /^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/, 'kód bez zameniteľných znakov');
+  assert.deepStrictEqual(pc1.owners.map((o) => o.name), ['Ján Test st.']);
+  assert.ok((await matrikarka.call('GET', `/api/waste/owners/${ownerId}`)).data.pairCode.expires_at > '2026', 'karta ukazuje platnosť, nie kód');
+  assert.ok(!JSON.stringify((await matrikarka.call('GET', `/api/waste/owners/${ownerId}`)).data).includes(pc1.code), 'kód sa neukladá čitateľne');
+  assert.strictEqual((await pair(matrikarka, pc1.code)).status, 403, 'iba občianske konto');
+  const preview = await pair(demoCit, pc1.code.toLowerCase().replace('-', ' '));
+  assert.strictEqual(preview.status, 200, 'malé písmená a medzera namiesto pomlčky: ' + JSON.stringify(preview.data)); assert.deepStrictEqual(preview.data.owners.map((o) => o.address), ['Ruskov 7, Pod lesom']);
+  assert.deepStrictEqual((await demoCit.call('GET', '/api/waste/my-fee?year=2001')).data.owners.length, 1, 'náhľad ešte nespároval');
+  assert.strictEqual((await pair(demoCit, pc1.code, true)).status, 200);
+  assert.ok((await demoCit.call('GET', '/api/waste/mine?year=2001')).data.bins.includes('T-1'), 'druhý člen domácnosti vidí nádobu');
+  const note = (await cit.call('GET', '/api/notifications')).data.notifications[0];
+  assert.ok(note.title.includes('Nové konto') && note.body.includes('Ján Test st.'), 'spárované konto dostalo upozornenie');
+  assert.strictEqual((await pair(demoCit, pc1.code, true)).status, 400, 'už spárované');
+  const pcBiz = (await matrikarka.call('POST', `/api/waste/owners/${bizRes.data.id}/pair-code`)).data;
+  assert.deepStrictEqual([pcBiz.ico, pcBiz.owners.length], ['35763469', 2], 'jeden kód pre všetky prevádzky s rovnakým IČO');
+  assert.strictEqual((await matrikarka.call('GET', `/api/waste/owners/${bizRes.data.id}`)).data.pairCode.allPremises, true);
+  assert.strictEqual((await pair(demoCit, pcBiz.code, true)).data.linked, 2, 'spárované obe prevádzky');
+  assert.strictEqual((await demoCit.call('DELETE', `/api/waste/my-owners/${ownerId}`)).status, 200, 'občan sa sám odpojí');
+  assert.strictEqual((await demoCit.call('DELETE', `/api/waste/my-owners/${ownerId}`)).status, 404);
+  for (const id of premises) assert.strictEqual((await demoCit.call('DELETE', `/api/waste/my-owners/${id}`)).status, 200);
+  assert.ok(!(await demoCit.call('GET', '/api/waste/mine?year=2001')).data.bins.includes('T-1'), 'po odpojení nádobu nevidí');
+  const pc2 = (await matrikarka.call('POST', `/api/waste/owners/${ownerId}/pair-code`)).data;
+  assert.strictEqual((await pair(demoCit, pc1.code)).status, 400, 'nový kód zrušil starý');
+  for (let i = 0; i < 4; i++) assert.strictEqual((await pair(demoCit, 'AAAA-AAAA')).status, 400);
+  assert.strictEqual((await pair(demoCit, pc2.code)).status, 429, 'po 5 chybných kódoch za hodinu je párovanie zablokované');
   // odpojenie konta: nádoby, platby aj majiteľ ostávajú ako evidencia obce
   assert.strictEqual((await matrikarka.call('DELETE', `/api/waste/owners/${ownerId}/accounts/${card.accounts[0].id}`)).status, 200);
   assert.strictEqual((await matrikarka.call('DELETE', `/api/waste/owners/${ownerId}/accounts/${card.accounts[0].id}`)).status, 404, 'už odpojené');
@@ -366,5 +396,5 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   const demoFee = (await demoCit.call('GET', '/api/waste/my-fee')).data.owners[0];
   assert.ok(demoFee.pricesSet && demoFee.lines.length === 2 && demoFee.paid_cents === 9000, 'ukážkový občan: 2 nádoby, ceny aj platba');
   assert.strictEqual(demoFee.address, 'Ruskov 42, Hlavná', 'ukážkový majiteľ má adresu');
-  console.log('✓ API: odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob, podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a paušál, menovci st./ml., spárovanie a odpojenie kont, priradenie nádob, výmena čipu, veľkosti, ceny, preplatok a nedoplatok), odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
+  console.log('✓ API: odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob, podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a paušál, párovací kód (domácnosť, prevádzky s rovnakým IČO, upozornenie, odpojenie občanom, obmedzenie pokusov), menovci st./ml., spárovanie a odpojenie kont, priradenie nádob, výmena čipu, veľkosti, ceny, preplatok a nedoplatok), odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
 })().catch((e) => { console.error('✗', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

@@ -30,6 +30,24 @@ function feeTableHtml(fee, { canReplace }) {
     </tbody></table></div>`;
 }
 
+// Párovací list: vytlačí sa iba list (štýl .print-letter), kód sa zobrazí iba pri vytvorení.
+function printPairLetter(r) {
+  const fmt = (sqlUtc) => new Date(sqlUtc.replace(' ', 'T') + 'Z').toLocaleDateString('sk-SK');
+  let el = document.querySelector('body > .print-letter');
+  if (!el) { el = document.createElement('div'); el.className = 'print-letter'; document.body.append(el); }
+  el.innerHTML = `<h2>Obec Ruskov – párovací list</h2>
+    <p>Platiteľ za odpad:</p><ul>${r.owners.map((o) => `<li><strong>${h(o.name)}</strong>${o.address ? `, ${h(o.address)}` : ''}</li>`).join('')}</ul>
+    ${r.ico ? `<p>Kód platí pre všetky prevádzky s IČO ${h(r.ico)}.</p>` : ''}
+    <p>Váš párovací kód:</p><div class="pair-code">${h(r.code)}</div>
+    <p>Kód platí do ${fmt(r.expires_at)} a môže ho použiť každý člen domácnosti alebo firmy (najviac 5 kont).</p>
+    <h3>Ako na to</h3><ol><li>Na webe obce si vytvorte konto alebo sa prihláste.</li><li>Otvorte stránku <strong>Odpady</strong> a kliknite na <em>Mám kód z obecného úradu</em>.</li>
+    <li>Zadajte kód a potvrďte spárovanie. Potom uvidíte nádoby, váženia a poplatok.</li></ol>
+    <p>List si odložte a nikomu cudziemu ho nedávajte. Pri strate vám obecný úrad vydá nový kód a tento prestane platiť.</p>`;
+  document.body.classList.add('printing-letter');
+  window.addEventListener('afterprint', () => document.body.classList.remove('printing-letter'), { once: true });
+  window.print();
+}
+
 const CHIP_REASONS = { lost: 'stratený', damaged: 'poškodený', other: 'iný' };
 const fmtDateTime = (sqlUtc) => new Date(sqlUtc.replace(' ', 'T') + 'Z').toLocaleDateString('sk-SK');
 
@@ -192,6 +210,9 @@ VIEWS.bins = async function () {
       <div class="stack block-sm"><h4>Spárované kontá</h4>
         ${accounts.length ? `<ul class="block-sm">${accounts.map((a) => `<li>${h(a.name)} <span class="muted small">${h(a.email)}</span> <button class="btn btn-ghost btn-sm" type="button" data-unlink="${a.id}" data-name="${h(a.name)}">Odpojiť</button></li>`).join('')}</ul>`
           : '<p class="small muted">Žiadne konto nie je spárované. Platiteľ zatiaľ nevidí váženia ani poplatok na webe.</p>'}
+        <div class="chips">${r.pairCode ? `<span class="small">Párovací kód vytvorený ${fmtDateTime(r.pairCode.created_at)}, platí do ${fmtDateTime(r.pairCode.expires_at)}${r.pairCode.allPremises ? ' (všetky prevádzky s rovnakým IČO)' : ''}.</span>` : '<span class="small muted">Párovací kód zatiaľ nebol vytvorený.</span>'}
+          <button class="btn btn-ghost btn-sm" type="button" id="bc-code-btn">${r.pairCode ? 'Vytvoriť nový párovací list' : 'Vytvoriť párovací list'}</button></div>
+        <div id="bc-code"></div>
         <form class="inline" id="bc-link"><div class="field"><label for="bc-link-email">Spárovať konto – e-mail overeného konta</label><input id="bc-link-email" type="email" required></div><button class="btn btn-primary">Spárovať</button></form>
       </div>
       ${fee.pricesSet ? '' : `<div class="result-box warn">Ceny na rok ${year} nie sú zadané, výpočet je 0 €. Zadajte ich nižšie v časti Ceny.</div>`}
@@ -234,6 +255,15 @@ VIEWS.bins = async function () {
     });
     $('#bc-card').onclick = guard(async (e) => {
       if (e.target.closest('#cr-cancel')) { $('#bc-replace').innerHTML = ''; return; }
+      if (e.target.closest('#bc-print')) { printPairLetter(CARD.code); return; }
+      if (e.target.closest('#bc-code-btn')) {
+        if (r.pairCode && !confirm('Vytvoriť nový kód? Doterajší kód prestane platiť (už spárované kontá ostanú spárované).')) return;
+        CARD.code = await api(`/api/waste/owners/${owner.id}/pair-code`, { method: 'POST' });
+        r.pairCode = { expires_at: CARD.code.expires_at }; // ďalšie vytvorenie už vyžiada potvrdenie
+        $('#bc-code').innerHTML = `<div class="result-box"><p>Nový párovací kód: <strong class="mono">${h(CARD.code.code)}</strong>. Kód sa zobrazuje iba teraz – vytlačte list a odovzdajte ho platiteľovi.</p>
+          <button class="btn btn-primary btn-sm" type="button" id="bc-print">Vytlačiť párovací list</button></div>`;
+        return;
+      }
       if (e.target.closest('#ow-cancel')) { $('#bc-edit').innerHTML = ''; return; }
       if (e.target.closest('#bc-edit-btn')) {
         $('#bc-edit').innerHTML = ownerFormHtml(owner);

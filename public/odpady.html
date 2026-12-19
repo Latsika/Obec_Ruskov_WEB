@@ -36,6 +36,13 @@
     <div class="section-head"><h3>Môj odpad</h3><span class="small muted" id="mine-bins"></span></div>
     <div id="mine-body"></div>
   </section>
+  <section class="panel stack block-sm" id="pair" hidden>
+    <h3>Mám kód z obecného úradu</h3>
+    <p class="small">Kód nájdete na párovacom liste, ktorý vám dal obecný úrad. Po spárovaní uvidíte nádoby, váženia a poplatok svojej domácnosti alebo firmy.</p>
+    <form class="inline" id="pair-form"><div class="field"><label for="pair-code">Párovací kód</label><input id="pair-code" required maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="napr. K7M4-9PQX"></div><button class="btn btn-primary">Pokračovať</button></form>
+    <div id="pair-confirm"></div>
+    <div id="pair-owners"></div>
+  </section>
   <h2 id="w-title" class="block-sm">Obec spolu</h2>
   <div class="stats" id="w-totals" aria-live="polite"><p class="muted">Načítavam…</p></div>
   <div class="panel block-sm" id="w-chart-box">

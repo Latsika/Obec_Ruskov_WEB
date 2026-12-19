@@ -23,6 +23,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('#w-year').addEventListener('change', () => { W.year = Number($('#w-year').value); load(); });
   $('#w-month').addEventListener('change', () => { W.month = Number($('#w-month').value); load(); });
   load();
+  $('#pair-form').addEventListener('submit', (e) => { e.preventDefault(); checkPairCode(); });
+  $('#pair').addEventListener('click', onPairClick);
 });
 
 async function load() {
@@ -31,9 +33,41 @@ async function load() {
   try {
     const [s, mine, fee] = await Promise.all([api('/api/waste/summary?' + qs), session.user ? api('/api/waste/mine?' + qs).catch(() => null) : null,
       session.user ? api('/api/waste/my-fee?year=' + (W.mode === 'last' ? new Date().getFullYear() : W.year)).catch(() => null) : null]);
-    renderTotals(s); renderChart(s); renderMine(mine); renderFee(fee, mine);
+    renderTotals(s); renderChart(s); renderMine(mine); renderFee(fee, mine); renderPair(fee);
     $('#w-note').textContent = `Súčet z menej ako ${s.minBins} nádob sa nezobrazuje (—), aby sa z neho nedala vyčítať jedna domácnosť.`;
   } catch (e) { $('#w-totals').innerHTML = `<div class="form-error">${h(e.message)}</div>`; }
+}
+// ---------- párovanie kódom z obecného úradu (iba občianske kontá)
+function renderPair(myFee) {
+  const box = $('#pair');
+  box.hidden = session.user?.role !== 'citizen';
+  if (box.hidden || !myFee) return;
+  const owners = myFee.owners;
+  $('#pair-owners').innerHTML = owners.length ? `<h4>Spárovaní platitelia</h4><ul class="block-sm">${owners.map((o) => `<li>${h(o.name)}${o.address ? ` <span class="muted small">${h(o.address)}</span>` : ''}
+      <button class="btn btn-ghost btn-sm" type="button" data-unpair="${o.id}" data-name="${h(o.name)}">Odpojiť sa</button></li>`).join('')}</ul>` : '';
+}
+async function checkPairCode() {
+  try {
+    const r = await api('/api/waste/pair', { method: 'POST', body: { code: $('#pair-code').value } });
+    $('#pair-confirm').innerHTML = `<div class="result-box"><p>Kód patrí platiteľovi:</p><ul>${r.owners.map((o) => `<li><strong>${h(o.name)}</strong>${o.address ? `, ${h(o.address)}` : ''}${o.linked ? ' <span class="muted small">(už spárované)</span>' : ''}</li>`).join('')}</ul>
+      <p>Spárovať s vaším kontom?</p><div class="chips"><button class="btn btn-primary" type="button" id="pair-yes">Áno, spárovať</button><button class="btn btn-ghost" type="button" id="pair-no">Zrušiť</button></div></div>`;
+  } catch (e) { $('#pair-confirm').innerHTML = `<div class="form-error">${h(e.message)}</div>`; }
+}
+async function onPairClick(e) {
+  try {
+    if (e.target.closest('#pair-no')) { $('#pair-confirm').innerHTML = ''; return; }
+    if (e.target.closest('#pair-yes')) {
+      await api('/api/waste/pair', { method: 'POST', body: { code: $('#pair-code').value, confirm: true } });
+      $('#pair-confirm').innerHTML = ''; $('#pair-code').value = '';
+      toast('Konto je spárované. Nižšie vidíte svoje nádoby a poplatok.'); load();
+      return;
+    }
+    const un = e.target.closest('[data-unpair]');
+    if (un && confirm(`Odpojiť sa od platiteľa ${un.dataset.name}? Prestanete vidieť jeho nádoby a poplatok. Znova sa spárujete kódom z úradu.`)) {
+      await api('/api/waste/my-owners/' + un.dataset.unpair, { method: 'DELETE' });
+      toast('Ste odpojený od platiteľa.'); load();
+    }
+  } catch (ex) { toast(ex.message, true); }
 }
 const periodLabel = () => (W.mode === 'month' ? `${MONTHS[W.month - 1]} ${W.year}` : W.mode === 'year' ? `rok ${W.year}` : 'posledný zber');
 
@@ -91,7 +125,7 @@ function renderMine(mine) {
   }
   if (!mine || !mine.bins.length) {
     $('#mine-bins').textContent = '';
-    $('#mine-body').innerHTML = '<p class="small muted">K vášmu kontu zatiaľ nie sú spárované žiadne nádoby. Nádoby eviduje obecný úrad pri majiteľovi; s vaším kontom ich spáruje úrad.</p>';
+    $('#mine-body').innerHTML = '<p class="small muted">K vášmu kontu zatiaľ nie sú spárované žiadne nádoby. Ak máte párovací list z obecného úradu, zadajte kód nižšie. Inak vás spáruje obecný úrad.</p>';
     return;
   }
   const binLabel = (b) => { const info = [b.size_l && `${b.size_l} l`, b.chip_no && `čip ${b.chip_no}`].filter(Boolean); return info.length ? `${b.code} (${info.join(', ')})` : b.code; };
