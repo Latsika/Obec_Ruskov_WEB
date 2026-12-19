@@ -356,6 +356,8 @@ route('GET', '/api/account/export', (ctx) => { // čl. 15 a 20 GDPR – prístup
     pushDevices: db.prepare('SELECT created_at, last_ok_at FROM push_subscriptions WHERE user_id = ?').all(user.id),
     bookings: db.prepare(`SELECT b.code, b.date, b.start_min, b.status, b.note, s.name service FROM bookings b JOIN services s ON s.id = b.service_id WHERE b.citizen_id = ? ORDER BY b.date DESC`).all(user.id),
     wasteBins: db.prepare('SELECT code, size_l, chip_no FROM waste_bins WHERE user_id = ?').all(user.id),
+    wasteChipHistory: db.prepare(`SELECT h.bin_code, h.chip_no, h.reason, h.note, h.replaced_by, h.created_at FROM waste_chip_history h
+      JOIN waste_bins b ON b.code = h.bin_code WHERE b.user_id = ? ORDER BY h.id`).all(user.id),
     wastePayments: db.prepare('SELECT year, paid_cents, updated_at FROM waste_payments WHERE user_id = ? ORDER BY year').all(user.id),
     wasteWeighings: db.prepare(`SELECT w.bin_code, w.collected_on, w.waste_type, w.weight_kg FROM waste_weighings w JOIN waste_bins b ON b.code = w.bin_code WHERE b.user_id = ? ORDER BY w.collected_on DESC`).all(user.id),
   };

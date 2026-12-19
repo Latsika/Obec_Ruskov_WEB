@@ -350,7 +350,7 @@ npm test
   - pozvánky a prístup do Zastupiteľstva,
   - viac oddelení na zamestnanca (služby iba na vlastných oddeleniach, odobratie oddelenia a zoznam termínov na presun, pozvánka s oddelením),
   - odkaz v pozvánke vedie na nastavenú adresu webu aj pri podvrhnutej hlavičke `Host`,
-  - odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, priradenie a veľkosti nádob iba adminom, povinné a jedinečné číslo čipu pri priradení, ceny a zaplatené sumy od zamestnanca, preplatok a nedoplatok, API bez tokenu vypnuté); výpočet poplatku a čítanie súm v eurách majú samostatný test; čítanie CSV má samostatný test (UTF-8 aj windows-1250, `;` aj `,`, chybné riadky),
+  - odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, priradenie a veľkosti nádob iba adminom, povinné a jedinečné číslo čipu pri priradení, výmena čipu so zablokovaním starého a históriou, ceny a zaplatené sumy od zamestnanca, preplatok a nedoplatok, API bez tokenu vypnuté); výpočet poplatku a čítanie súm v eurách majú samostatný test; čítanie CSV má samostatný test (UTF-8 aj windows-1250, `;` aj `,`, chybné riadky),
   - Poslať mail (bez e-mailových adries pre odosielateľa, filtre, skúšobná správa, kópia v konte, odhlásenie odkazom a podvrhnutý odkaz, odhlásený občan nedostane správu).
 
 ## Bezpečnosť
@@ -411,11 +411,12 @@ Firma pri vývoze váži nádoby. Obec zverejňuje súčty a občan vidí váže
 
 **Nádoby a poplatky** (*Administrácia → Nádoby a poplatky*, admin a zamestnanec):
 - *Občan*: zadajte e-mail občana (iba overený občan) a rok. Zobrazia sa jeho nádoby s veľkosťou, číslom čipu, počtom vývozov, hmotnosťou a sumou, vypočítaná suma za rok, zaplatená suma a preplatok alebo nedoplatok.
-- Nádobu pridá (číslo nádoby + číslo čipu + veľkosť 110, 120, 240 alebo 1100 l), zmení jej veľkosť alebo číslo čipu, alebo ju odoberie **iba admin**. Zamestnanec nádoby iba vidí; chýbajúce číslo čipu je označené *nezadané*.
-- Číslo čipu: písmená, číslice a pomlčka, 3 – 40 znakov; medzery sa pri uložení odstránia. Priradenej nádobe sa číslo čipu nedá zmazať, iba zmeniť. Formát od firmy zatiaľ nepoznáme, kontrola je preto voľná.
+- Nádobu pridá (číslo nádoby + číslo čipu + veľkosť 110, 120, 240 alebo 1100 l), zmení jej veľkosť, vymení čip alebo ju odoberie **iba admin**. Zamestnanec nádoby iba vidí; chýbajúce číslo čipu je označené *nezadané*.
+- Číslo čipu: písmená, číslice a pomlčka, 3 – 40 znakov; medzery sa pri uložení odstránia. Formát od firmy zatiaľ nepoznáme, kontrola je preto voľná. Priamo v políčku sa zadáva iba prvý čip nádoby; existujúci čip sa mení len výmenou.
+- **Výmena čipu** (stratený, poškodený alebo iný dôvod, voliteľná poznámka): tlačidlo *Vymeniť čip* pri nádobe. Nádoba ostáva tá istá, takže váženia, poplatky, platby aj priradenie k občanovi sa nemenia. Starý čip sa zapíše do *Histórie čipov* a je **natrvalo zablokovaný**: nedá sa priradiť žiadnej nádobe (ani pri dôvode *iný*, napr. preklep). Históriu vidí admin aj zamestnanec na karte občana; občan ju má v exporte svojich údajov.
 - *Zaplatená suma za rok* (preddavok, ktorý občan obci zaplatil): zadáva admin aj zamestnanec. Kým sa nenapoja platby (fáza 2), zadáva sa ručne.
 - *Ceny na rok*: manipulácia s nádobou za jeden vývoz zvlášť pre 110, 120, 240 a 1100 l, správa čipu za nádobu na rok a cena za kg. Zadáva admin aj zamestnanec.
-- *Všetky nádoby* (iba admin): vyhľadávanie podľa čísla nádoby, čísla čipu, mena alebo e-mailu; kliknutím na meno sa otvorí karta občana. Zamestnanec e-maily pri nádobách nevidí.
+- *Všetky nádoby* (iba admin): vyhľadávanie podľa čísla nádoby, čísla čipu (aj starého, vymeneného), mena alebo e-mailu; kliknutím na meno sa otvorí karta občana. Zamestnanec e-maily pri nádobách nevidí.
 - Každá zmena cien, platieb a nádob sa zapíše do auditu.
 
 **Dočasný výpočet** (kým obec nedodá vzorec): za každú nádobu *počet vývozov × cena za manipuláciu podľa veľkosti + ročný poplatok za čip*, k tomu *odvážené kg × cena za kg*. Vývoz = jedno váženie nádoby. Nádoba bez veľkosti má manipuláciu 0 € a je označená. Rozdiel *vypočítaná suma − zaplatené*: kladný = nedoplatok, záporný = preplatok. Celý výpočet je vo funkcii `computeFee()` v [lib/waste-fees.js](lib/waste-fees.js); nový vzorec nahradí iba ju. Sumy sa počítajú v celých centoch (ceny s presnosťou na desaťtisícinu eura) a zaokrúhľujú sa po nádobách. Výpočet sa robí podľa súčasného priradenia nádob; občan na stránke vidí upozornenie, že ide o orientačnú sumu a záväznú určuje obec podľa VZN.

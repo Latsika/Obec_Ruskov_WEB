@@ -18,14 +18,40 @@ function feeTableHtml(fee, { editable }) {
   const sizeCell = (l) => (editable
     ? `<select data-size="${h(l.code)}" aria-label="Veľkosť nádoby ${h(l.code)}"><option value="">— nezadaná —</option>${BIN_SIZES.map((s) => `<option value="${s}" ${l.size_l === s ? 'selected' : ''}>${s} l</option>`).join('')}</select>`
     : l.size_l ? `${l.size_l} l` : '<span class="bad">nezadaná</span>');
-  // číslo čipu: admin ho upraví priamo v políčku (uloží sa pri zmene), zamestnanec ho iba vidí
-  const chipCell = (l) => (editable
-    ? `<input data-chip="${h(l.code)}" value="${h(l.chip_no || '')}" maxlength="40" placeholder="nezadané" aria-label="Číslo čipu nádoby ${h(l.code)}">`
-    : l.chip_no ? `<span class="mono">${h(l.chip_no)}</span>` : '<span class="bad">nezadané</span>');
+  // číslo čipu: prvé zadanie priamo v políčku (uloží sa pri zmene), existujúci čip iba cez výmenu; zamestnanec ho iba vidí
+  const chipCell = (l) => {
+    if (!editable) return l.chip_no ? `<span class="mono">${h(l.chip_no)}</span>` : '<span class="bad">nezadané</span>';
+    if (l.chip_no) return `<span class="mono">${h(l.chip_no)}</span> <button class="btn btn-ghost btn-sm" type="button" data-replace="${h(l.code)}" data-old="${h(l.chip_no)}">Vymeniť čip</button>`;
+    return `<input data-chip="${h(l.code)}" value="" maxlength="40" placeholder="nezadané" aria-label="Číslo čipu nádoby ${h(l.code)}">`;
+  };
   return `<div class="table-wrap"><table class="table"><thead><tr><th>Nádoba</th><th>Veľkosť</th><th>Číslo čipu</th><th>Vývozy</th><th>Manipulácia</th><th>Správa čipu</th><th>Hmotnosť</th><th>Spolu</th>${editable ? '<th></th>' : ''}</tr></thead><tbody>
     ${fee.lines.map((l) => `<tr><td class="mono">${h(l.code)}</td><td>${sizeCell(l)}</td><td>${chipCell(l)}</td><td>${l.collections}</td><td>${eur(l.handling_cents)}${l.missingSize ? ' <small class="bad">bez veľkosti</small>' : ''}</td><td>${eur(l.chip_cents)}</td><td>${fmtNum(l.kg)} kg · ${eur(l.kg_cents)}</td><td><strong>${eur(l.total_cents)}</strong></td>
       ${editable ? `<td><button class="btn btn-ghost btn-sm" data-remove="${h(l.code)}">Odobrať</button></td>` : ''}</tr>`).join('')}
     </tbody></table></div>`;
+}
+
+const CHIP_REASONS = { lost: 'stratený', damaged: 'poškodený', other: 'iný' };
+const fmtDateTime = (sqlUtc) => new Date(sqlUtc.replace(' ', 'T') + 'Z').toLocaleDateString('sk-SK');
+
+// Formulár výmeny čipu (iba admin): starý čip sa natrvalo zablokuje, údaje ostanú pri nádobe.
+function chipReplaceFormHtml(code, oldChip) {
+  return `<form class="panel stack block-sm" id="cr-form">
+    <h4>Výmena čipu · nádoba <span class="mono">${h(code)}</span></h4>
+    <p class="small">Starý čip <span class="mono">${h(oldChip)}</span> sa natrvalo zablokuje. Váženia, poplatky a priradenie ostanú pri nádobe.</p>
+    <div class="form-grid">
+      <div class="field"><label for="cr-chip">Nové číslo čipu</label><input id="cr-chip" required maxlength="40"></div>
+      <div class="field"><label for="cr-reason">Dôvod</label><select id="cr-reason" required><option value="">— vyberte —</option>${Object.entries(CHIP_REASONS).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>
+      <div class="field"><label for="cr-note">Poznámka (nepovinné)</label><input id="cr-note" maxlength="200"></div>
+    </div>
+    <div class="chips"><button class="btn btn-primary">Vymeniť čip</button><button class="btn btn-ghost" type="button" id="cr-cancel">Zrušiť</button></div>
+  </form>`;
+}
+
+function chipHistoryHtml(rows) {
+  if (!rows || !rows.length) return '';
+  return `<div class="stack block-sm"><h4>História čipov</h4><div class="table-wrap"><table class="table"><thead><tr><th>Dátum</th><th>Nádoba</th><th>Starý čip (zablokovaný)</th><th>Dôvod</th><th>Poznámka</th><th>Nový čip</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td>${fmtDateTime(r.created_at)}</td><td class="mono">${h(r.bin_code)}</td><td class="mono">${h(r.chip_no)}</td><td>${CHIP_REASONS[r.reason] || h(r.reason)}</td><td>${r.note ? h(r.note) : '<span class="muted">—</span>'}</td><td class="mono">${h(r.replaced_by)}</td></tr>`).join('')}
+    </tbody></table></div></div>`;
 }
 
 VIEWS.bins = async function () {
@@ -76,6 +102,8 @@ VIEWS.bins = async function () {
       <div><strong>${h(r.user.name)}</strong> <span class="muted small">${h(r.user.email)}</span></div>
       ${fee.pricesSet ? '' : `<div class="result-box warn">Ceny na rok ${year} nie sú zadané, výpočet je 0 €. Zadajte ich nižšie v časti Ceny.</div>`}
       ${feeTableHtml(fee, { editable: isAdmin })}
+      <div id="bc-replace"></div>
+      ${chipHistoryHtml(r.chipHistory)}
       ${isAdmin ? `<form class="inline" id="bc-add"><div class="field"><label for="bc-code">Pridať nádobu – číslo</label><input id="bc-code" required maxlength="40" placeholder="RU-0042"></div>
         <div class="field"><label for="bc-chip">Číslo čipu</label><input id="bc-chip" required maxlength="40"></div>
         <div class="field"><label for="bc-size">Veľkosť</label><select id="bc-size" required><option value="">— vyberte —</option>${BIN_SIZES.map((s) => `<option value="${s}">${s} l</option>`).join('')}</select></div><button class="btn btn-primary">Pridať nádobu</button></form>` : ''}
@@ -107,6 +135,18 @@ VIEWS.bins = async function () {
       toast('Veľkosť nádoby je uložená.'); showCitizen();
     });
     $('#bc-card').onclick = guard(async (e) => {
+      if (e.target.closest('#cr-cancel')) { $('#bc-replace').innerHTML = ''; return; }
+      const rep = e.target.closest('[data-replace]');
+      if (rep) {
+        const code = rep.dataset.replace;
+        $('#bc-replace').innerHTML = chipReplaceFormHtml(code, rep.dataset.old);
+        $('#cr-form').addEventListener('submit', guard(async () => {
+          await api('/api/waste/bins/' + encodeURIComponent(code) + '/chip-replace', { method: 'POST', body: { chip_no: $('#cr-chip').value.trim(), reason: $('#cr-reason').value, note: $('#cr-note').value.trim() } });
+          toast(`Čip nádoby ${code} je vymenený.`); showCitizen(); if ($('#wb-list')) loadBins();
+        }));
+        $('#cr-chip').focus();
+        return;
+      }
       const b = e.target.closest('[data-remove]'); if (!b || !confirm(`Odobrať nádobu ${b.dataset.remove} občanovi? Prestane vidieť jej váženia.`)) return;
       await api('/api/waste/bins/' + encodeURIComponent(b.dataset.remove), { method: 'PUT', body: { email: null } });
       toast('Nádoba je odobratá.'); showCitizen(); if ($('#wb-list')) loadBins();
