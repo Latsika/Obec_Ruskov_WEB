@@ -26,7 +26,7 @@ const hasCouncil = (u) => ['admin', 'mayor', 'deputy'].includes(u.role) || !!u.c
 const CATEGORIES = ['Úradná tabuľa', 'VZN', 'Rozpočet', 'Zmluvy', 'Faktúry', 'Objednávky', 'Zápisnice', 'Tlačivá'];
 const loginLimiter = sec.createLimiter({ windowMs: 15 * 60e3, max: 8 });
 const registerLimiter = sec.createLimiter({ windowMs: 60 * 60e3, max: 5 });
-const apiLimiter = sec.createLimiter({ windowMs: 60e3, max: 300 });
+const apiLimiter = sec.createLimiter({ windowMs: 60e3, max: cfg.apiRatePerMin });
 const verifyMailLimiter = sec.createLimiter({ windowMs: 60 * 60e3, max: 3 }); // e-maily s odkazom na jednu adresu za hodinu
 const namesakeLimiter = sec.createLimiter({ windowMs: 60 * 60e3, max: 10 }); // overenia menovcov pri registrácii z jednej IP
 const { readProfile, PROFILE_FIELDS } = require('./lib/profile');
@@ -641,6 +641,9 @@ require('./lib/waste')({ route, need, json, HttpError, readJson, readBody, db, a
 const { feeFor } = require('./lib/waste-fees')({ route, need, json, HttpError, readJson, db, audit });
 const wasteOwners = require('./lib/waste-owners')({ route, need, json, HttpError, readJson, readBody, db, audit, feeFor, sec, clientIp, notify: queue.notify });
 
+// ---- elektronická podateľňa (podania občanov, spoločný zoznam, pridelenie oddeleniu alebo zamestnancovi)
+require('./lib/filings')({ route, need, json, HttpError, readJson, db, audit, sec, notify: queue.notify, mailer, getSettings, siteOrigin });
+
 // ---- kontakty na zamestnancov s fotkou a oddelenia úradu (spravuje admin)
 require('./lib/departments')({ route, need, json, HttpError, readJson, db, audit, sec });
 require('./lib/contacts')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg });
@@ -651,7 +654,7 @@ require('./lib/podnety')({ route, need, json, HttpError, readJson, readBody, db,
 // ---------------------------------------------------------------- statické súbory
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8' };
-const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html', '/odpady': 'odpady.html', '/kontakty': 'kontakty.html' };
+const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html', '/odpady': 'odpady.html', '/kontakty': 'kontakty.html', '/podanie': 'podanie.html' };
 function serveStatic(req, res, pathname) {
   const rel = PAGES[pathname] || pathname.slice(1);
   const file = path.normalize(path.join(PUBLIC_DIR, rel));

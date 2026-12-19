@@ -648,3 +648,11 @@ ol.steps { padding-left: 1.2rem; } ol.steps li { margin-bottom: .3rem; }
 .dept-info { color: var(--ink-2); margin: .2rem 0 0; }
 .dept-info a { display: inline-flex; gap: .3rem; align-items: center; }
 .dept-info svg { width: 14px; height: 14px; }
+
+/* Podateľňa */
+.pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.filing-events { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }
+.filing-events li { border-left: 3px solid var(--line); padding: .1rem 0 .1rem .8rem; }
+.filing-events li.note { border-left-color: var(--gold); }
+.filing-events p { margin: .15rem 0 0; }
+.overdue { color: var(--red, #b42318); font-weight: 600; }

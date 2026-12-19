@@ -133,7 +133,7 @@ function applyTheme(t) { document.documentElement.dataset.theme = t; try { local
 (() => { let t; try { t = localStorage.getItem('theme'); } catch {} applyTheme(t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')); })();
 
 // ---------- Hlavička a pätička ----------
-const NAV = [['/#sluzby', 'Služby'], ['/#oddelenia', 'Úrad'], ['/#dokumenty', 'Úradná tabuľa'], ['/#transparentnost', 'Transparentnosť'], ['/#kamery', 'Kamery'], ['/odpady', 'Odpady'], ['/podnet', 'Podnet'], ['/kontakty', 'Kontakt']];
+const NAV = [['/#sluzby', 'Služby'], ['/#oddelenia', 'Úrad'], ['/#dokumenty', 'Úradná tabuľa'], ['/#transparentnost', 'Transparentnosť'], ['/#kamery', 'Kamery'], ['/odpady', 'Odpady'], ['/podanie', 'Podateľňa'], ['/podnet', 'Podnet'], ['/kontakty', 'Kontakt']];
 function renderHeader() {
   const el = $('#site-header'); if (!el) return;
   const u = session.user;
@@ -170,6 +170,7 @@ function accountMenuItems(u) {
     ${u.council ? link('/zastupitelstvo', 'users', 'Zastupiteľstvo') : ''}
     ${link('/ucet', 'user', 'Môj účet')}
     ${u.role === 'citizen' ? link('/ucet#terminy', 'calendar', 'Moje termíny') : ''}
+    ${link('/podanie#moje', 'doc', 'Moje podania')}
     ${link('/odpady', 'trash', 'Môj odpad')}
     <hr>
     <button type="button" data-account="password">${I.lock}Zmeniť heslo</button>
@@ -242,7 +243,7 @@ function cookieNotice() {
 const PALETTE_STATIC = [
   ['Úradná tabuľa', '/#dokumenty', 'Sekcia'], ['Zmluvy, faktúry, objednávky', '/#transparentnost', 'Sekcia'], ['Tlačivá na stiahnutie', '/#dokumenty', 'Sekcia'],
   ['Kamery v obci', '/#kamery', 'Sekcia'], ['Sčítanie dopravy', '/#doprava', 'Sekcia'], ['Kontakty na zamestnancov úradu', '/kontakty', 'Sekcia'], ['Úradné hodiny a adresa úradu', '/#kontakt', 'Sekcia'],
-  ['Objednať sa na úrad', '/objednat', 'Služba'], ['Podať podnet (aj anonymne)', '/podnet', 'Služba'], ['Odpady – koľko sa vyzbieralo, môj odpad', '/odpady', 'Služba'], ['Sledovať podnet', '/podnet', 'Služba'], ['Matrika', '/#matrika', 'Oddelenie'], ['Stavebný úrad', '/#stavebny-urad', 'Oddelenie'], ['Správa daní a majetku', '/#dane-majetok', 'Oddelenie'], ['Prihlásenie / registrácia', '/prihlasenie', 'Účet'], ['Môj účet a moje údaje', '/ucet', 'Účet'], ['Ochrana osobných údajov', '/ochrana-udajov', 'GDPR'],
+  ['Objednať sa na úrad', '/objednat', 'Služba'], ['Podateľňa – podať na úrad, moje podania', '/podanie', 'Služba'], ['Podať podnet (aj anonymne)', '/podnet', 'Služba'], ['Odpady – koľko sa vyzbieralo, môj odpad', '/odpady', 'Služba'], ['Sledovať podnet', '/podnet', 'Služba'], ['Matrika', '/#matrika', 'Oddelenie'], ['Stavebný úrad', '/#stavebny-urad', 'Oddelenie'], ['Správa daní a majetku', '/#dane-majetok', 'Oddelenie'], ['Prihlásenie / registrácia', '/prihlasenie', 'Účet'], ['Môj účet a moje údaje', '/ucet', 'Účet'], ['Ochrana osobných údajov', '/ochrana-udajov', 'GDPR'],
 ];
 function initPalette() {
   const dlg = document.createElement('dialog'); dlg.className = 'palette'; dlg.setAttribute('aria-label', 'Vyhľadávanie');

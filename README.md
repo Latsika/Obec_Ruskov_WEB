@@ -79,6 +79,8 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Zastupiteľstvo (starosta, poslanci) | http://localhost:3000/zastupitelstvo |
 | Ochrana osobných údajov | http://localhost:3000/ochrana-udajov |
 | Poslať mail všetkým kontám s odberom (posiela zamestnanec, redaktor, starosta, admin) | http://localhost:3000/admin#mail |
+| Podateľňa: podať na úrad, moje podania (prihlásený) | http://localhost:3000/podanie |
+| Podateľňa úradu: spoločný zoznam, moje oddelenia, pridelené mne | http://localhost:3000/admin#filings |
 | Kontakty na zamestnancov úradu | http://localhost:3000/kontakty |
 | Kontakty a oddelenia: správa (iba admin) | http://localhost:3000/admin#contacts |
 | Odpady: súčty za obec a môj odpad | http://localhost:3000/odpady |
@@ -128,6 +130,8 @@ lib/waste-fees.js    poplatky za odpad: ceny na rok, zaplatené sumy, dočasný 
 lib/waste-owners.js  platitelia (majitelia nádob): občan, podnikateľ – FO, firma – PO, IČO, menovci st./ml., spárovanie s kontami,
                      párovacie kódy, návrhy spárovania, import platiteľov z CSV
 lib/contacts.js      kontakty na zamestnancov s fotkou (súhlas so zverejnením, odstránenie skrytých údajov z fotky)
+lib/filings.js       elektronická podateľňa: podania, spoločný zoznam, prevzatie, pridelenie, posunutie, stavy, odpovede, história
+lib/imgclean.js      odstránenie skrytých údajov z fotiek (prísne pre kontakty, mierne pre podnety)
 lib/departments.js   oddelenia úradu: správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného
 lib/profile.js       údaje konta občana (typ, meno, adresa v obci, firemné údaje) pri registrácii a v Konte
 public/files/        vzory CSV pre odpady (váženia) a platiteľov
@@ -200,6 +204,16 @@ Rolu nastavuje admin v časti *Používatelia a role*. Zmena roly alebo zablokov
 - Zamestnanec bez oddelenia nemôže vytvárať služby.
 - **Odobratie oddelenia** nezruší existujúce rezervácie. Zamestnanec sa odoberie zo služieb toho oddelenia (nové termíny mu nepribudnú) a admin dostane zoznam jeho budúcich termínov, ktoré treba presunúť na kolegu.
 - Každá zmena priradenia sa zapíše do auditu.
+
+## Elektronická podateľňa (`/podanie`)
+Etapa A (podania bez príloh). Etapy B (prílohy, potvrdenie na stiahnutie) a C (lehoty a upozornenia, prehľad pre starostu, export pre registratúru) sú naplánované v solution designe.
+- **Občan** (prihlásený, s overeným e-mailom) vyberie oddelenie alebo *„Neviem – nech to úrad pridelí“* (spoločný zoznam), napíše predmet a text. Dostane číslo `POD-RRRR-NNNN` a **potvrdenie o prijatí** v konte aj e-mailom. V časti *Moje podania* vidí stav, odpovede úradu a môže podanie doplniť (uzavreté už nie). Najviac 10 podaní za hodinu. Anonymné veci ostávajú v podnetoch.
+- **Stavy:** Prijaté → Pridelené → Vybavuje sa → Čaká na občana → Vybavené / Odložené. Pri *Čaká na občana*, *Vybavené* a *Odložené* je povinné odôvodnenie, ktoré občan uvidí. Doplnenie od občana vráti podanie do stavu *Vybavuje sa*.
+- **Zamestnanec** (*Administrácia → Podateľňa*) vidí spoločný zoznam, podania svojich oddelení a podania pridelené jemu, **podania iných oddelení nevidí**. Môže podanie prevziať, prideliť kolegovi, posunúť na iné oddelenie (s povinným dôvodom), odpovedať občanovi, meniť stav a písať interné poznámky (občan ich nevidí).
+- **Starosta a zástupca starostu** vidia všetky podania a môžu ich prideliť alebo posunúť. Podania pre oddelenie *Vedenie obce* (alebo pridelené im) vybavujú sami vrátane odpovede a stavu; ostatné vybavuje zodpovedné oddelenie. Admin môže všetko.
+- **Upozornenia:** nové podanie pre oddelenie dostanú jeho zamestnanci (pri Vedení obce aj starosta a zástupca); podanie bez oddelenia, alebo pre oddelenie bez zamestnancov s kontom, dostanú všetci zamestnanci, starosta a zástupca. Pri pridelení dostane upozornenie pridelený, pri odpovedi a zmene stavu občan (v konte aj e-mailom).
+- **Nemennosť:** obsah podania a jeho história (prevzatie, pridelenie, posunutie, stavy, odpovede, poznámky) sa nedajú zmazať ani prepísať ani priamym SQL. Podanie sa pri zrušení konta nemaže (úradná evidencia; meno a e-mail podávateľa ostávajú pri podaní). Lehota na vybavenie je 30 dní od podania (zobrazuje sa, upozornenia prídu v etape C). Oddelenie s podaniami sa nedá zmazať.
+- Formálne podania s právnym účinkom (správne konanie, dane, stavebné veci) idú cez slovensko.sk alebo DCOM; formulár na to upozorňuje.
 
 ## Kontakty na zamestnancov (`/kontakty`)
 - Stránka **Kontakty** zobrazí zamestnancov podľa oddelení: fotka (alebo iniciály), meno s titulom, pozícia, služobný telefón, mobil a e-mail. Pri oddelení je aj jeho spoločný telefón, e-mail a miesto. Kontakt vo viacerých oddeleniach je v každom z nich. **Oddelenie je pri kontakte povinné**, aby občan vedel, kam píše. Odkaz *Kontakt* v menu vedie sem, úradné hodiny a adresa ostávajú v pätičke.
