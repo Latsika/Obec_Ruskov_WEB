@@ -18,8 +18,12 @@ function feeTableHtml(fee, { editable }) {
   const sizeCell = (l) => (editable
     ? `<select data-size="${h(l.code)}" aria-label="Veľkosť nádoby ${h(l.code)}"><option value="">— nezadaná —</option>${BIN_SIZES.map((s) => `<option value="${s}" ${l.size_l === s ? 'selected' : ''}>${s} l</option>`).join('')}</select>`
     : l.size_l ? `${l.size_l} l` : '<span class="bad">nezadaná</span>');
-  return `<div class="table-wrap"><table class="table"><thead><tr><th>Nádoba</th><th>Veľkosť</th><th>Vývozy</th><th>Manipulácia</th><th>Čip</th><th>Hmotnosť</th><th>Spolu</th>${editable ? '<th></th>' : ''}</tr></thead><tbody>
-    ${fee.lines.map((l) => `<tr><td class="mono">${h(l.code)}</td><td>${sizeCell(l)}</td><td>${l.collections}</td><td>${eur(l.handling_cents)}${l.missingSize ? ' <small class="bad">bez veľkosti</small>' : ''}</td><td>${eur(l.chip_cents)}</td><td>${fmtNum(l.kg)} kg · ${eur(l.kg_cents)}</td><td><strong>${eur(l.total_cents)}</strong></td>
+  // číslo čipu: admin ho upraví priamo v políčku (uloží sa pri zmene), zamestnanec ho iba vidí
+  const chipCell = (l) => (editable
+    ? `<input data-chip="${h(l.code)}" value="${h(l.chip_no || '')}" maxlength="40" placeholder="nezadané" aria-label="Číslo čipu nádoby ${h(l.code)}">`
+    : l.chip_no ? `<span class="mono">${h(l.chip_no)}</span>` : '<span class="bad">nezadané</span>');
+  return `<div class="table-wrap"><table class="table"><thead><tr><th>Nádoba</th><th>Veľkosť</th><th>Číslo čipu</th><th>Vývozy</th><th>Manipulácia</th><th>Správa čipu</th><th>Hmotnosť</th><th>Spolu</th>${editable ? '<th></th>' : ''}</tr></thead><tbody>
+    ${fee.lines.map((l) => `<tr><td class="mono">${h(l.code)}</td><td>${sizeCell(l)}</td><td>${chipCell(l)}</td><td>${l.collections}</td><td>${eur(l.handling_cents)}${l.missingSize ? ' <small class="bad">bez veľkosti</small>' : ''}</td><td>${eur(l.chip_cents)}</td><td>${fmtNum(l.kg)} kg · ${eur(l.kg_cents)}</td><td><strong>${eur(l.total_cents)}</strong></td>
       ${editable ? `<td><button class="btn btn-ghost btn-sm" data-remove="${h(l.code)}">Odobrať</button></td>` : ''}</tr>`).join('')}
     </tbody></table></div>`;
 }
@@ -45,7 +49,7 @@ VIEWS.bins = async function () {
     </form>
     ${isAdmin ? `<section class="panel stack">
       <h3>Všetky nádoby</h3>
-      <div class="field"><label for="wb-q">Hľadať nádobu alebo občana</label><input id="wb-q" type="search" placeholder="číslo nádoby, meno alebo e-mail"></div>
+      <div class="field"><label for="wb-q">Hľadať nádobu, čip alebo občana</label><input id="wb-q" type="search" placeholder="číslo nádoby, číslo čipu, meno alebo e-mail"></div>
       <div id="wb-list"></div>
     </section>` : ''}`;
 
@@ -73,6 +77,7 @@ VIEWS.bins = async function () {
       ${fee.pricesSet ? '' : `<div class="result-box warn">Ceny na rok ${year} nie sú zadané, výpočet je 0 €. Zadajte ich nižšie v časti Ceny.</div>`}
       ${feeTableHtml(fee, { editable: isAdmin })}
       ${isAdmin ? `<form class="inline" id="bc-add"><div class="field"><label for="bc-code">Pridať nádobu – číslo</label><input id="bc-code" required maxlength="40" placeholder="RU-0042"></div>
+        <div class="field"><label for="bc-chip">Číslo čipu</label><input id="bc-chip" required maxlength="40"></div>
         <div class="field"><label for="bc-size">Veľkosť</label><select id="bc-size" required><option value="">— vyberte —</option>${BIN_SIZES.map((s) => `<option value="${s}">${s} l</option>`).join('')}</select></div><button class="btn btn-primary">Pridať nádobu</button></form>` : ''}
       <div class="stats">
         <div class="stat"><span>Vypočítaná suma ${year}</span><b>${eur(fee.total_cents)}</b><span>${fee.lines.length} ${fee.lines.length === 1 ? 'nádoba' : 'nádoby'}</span></div>
@@ -87,10 +92,16 @@ VIEWS.bins = async function () {
     if (!isAdmin) return;
     $('#bc-add').addEventListener('submit', guard(async () => {
       const code = $('#bc-code').value.trim().toUpperCase();
-      await api('/api/waste/bins/' + encodeURIComponent(code), { method: 'PUT', body: { email: r.user.email, size_l: Number($('#bc-size').value) } });
+      await api('/api/waste/bins/' + encodeURIComponent(code), { method: 'PUT', body: { email: r.user.email, chip_no: $('#bc-chip').value.trim(), size_l: Number($('#bc-size').value) } });
       toast(`Nádoba ${code} je priradená.`); showCitizen(); if ($('#wb-list')) loadBins();
     }));
     $('#bc-card').onchange = guard(async (e) => {
+      const c = e.target.closest('[data-chip]');
+      if (c) {
+        await api('/api/waste/bins/' + encodeURIComponent(c.dataset.chip), { method: 'PUT', body: { chip_no: c.value.trim() || null } });
+        toast('Číslo čipu je uložené.'); showCitizen(); if ($('#wb-list')) loadBins();
+        return;
+      }
       const s = e.target.closest('[data-size]'); if (!s) return;
       await api('/api/waste/bins/' + encodeURIComponent(s.dataset.size), { method: 'PUT', body: { size_l: s.value ? Number(s.value) : null } });
       toast('Veľkosť nádoby je uložená.'); showCitizen();
@@ -107,8 +118,8 @@ VIEWS.bins = async function () {
   // ---------- všetky nádoby (admin)
   async function loadBins() {
     const { bins } = await api('/api/waste/admin?' + new URLSearchParams({ q: $('#wb-q').value }));
-    $('#wb-list').innerHTML = bins.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Nádoba</th><th>Veľkosť</th><th>Občan</th><th>Posledné váženie</th></tr></thead><tbody>
-      ${bins.map((b) => `<tr><td class="mono">${h(b.code)}</td><td>${b.size_l ? b.size_l + ' l' : '<span class="muted">—</span>'}</td><td>${b.name ? `<button class="link-btn" data-open="${h(b.email)}">${h(b.name)}</button><br><small class="muted">${h(b.email)}</small>` : '<span class="muted">nepriradená</span>'}</td><td>${b.last_date ? new Date(b.last_date + 'T12:00:00').toLocaleDateString('sk-SK') : '—'}</td></tr>`).join('')}</tbody></table></div>
+    $('#wb-list').innerHTML = bins.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Nádoba</th><th>Veľkosť</th><th>Číslo čipu</th><th>Občan</th><th>Posledné váženie</th></tr></thead><tbody>
+      ${bins.map((b) => `<tr><td class="mono">${h(b.code)}</td><td>${b.size_l ? b.size_l + ' l' : '<span class="muted">—</span>'}</td><td>${b.chip_no ? `<span class="mono">${h(b.chip_no)}</span>` : b.name ? '<span class="bad">nezadané</span>' : '<span class="muted">—</span>'}</td><td>${b.name ? `<button class="link-btn" data-open="${h(b.email)}">${h(b.name)}</button><br><small class="muted">${h(b.email)}</small>` : '<span class="muted">nepriradená</span>'}</td><td>${b.last_date ? new Date(b.last_date + 'T12:00:00').toLocaleDateString('sk-SK') : '—'}</td></tr>`).join('')}</tbody></table></div>
       ${bins.length === 200 ? '<p class="hint">Zobrazených prvých 200. Spresnite hľadanie.</p>' : ''}` : '<div class="empty">Nič sa nenašlo.</div>';
   }
   if (isAdmin) {

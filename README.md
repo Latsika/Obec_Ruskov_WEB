@@ -350,7 +350,7 @@ npm test
   - pozvánky a prístup do Zastupiteľstva,
   - viac oddelení na zamestnanca (služby iba na vlastných oddeleniach, odobratie oddelenia a zoznam termínov na presun, pozvánka s oddelením),
   - odkaz v pozvánke vedie na nastavenú adresu webu aj pri podvrhnutej hlavičke `Host`,
-  - odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, priradenie a veľkosti nádob iba adminom, ceny a zaplatené sumy od zamestnanca, preplatok a nedoplatok, API bez tokenu vypnuté); výpočet poplatku a čítanie súm v eurách majú samostatný test; čítanie CSV má samostatný test (UTF-8 aj windows-1250, `;` aj `,`, chybné riadky),
+  - odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, priradenie a veľkosti nádob iba adminom, povinné a jedinečné číslo čipu pri priradení, ceny a zaplatené sumy od zamestnanca, preplatok a nedoplatok, API bez tokenu vypnuté); výpočet poplatku a čítanie súm v eurách majú samostatný test; čítanie CSV má samostatný test (UTF-8 aj windows-1250, `;` aj `,`, chybné riadky),
   - Poslať mail (bez e-mailových adries pre odosielateľa, filtre, skúšobná správa, kópia v konte, odhlásenie odkazom a podvrhnutý odkaz, odhlásený občan nedostane správu).
 
 ## Bezpečnosť
@@ -407,14 +407,15 @@ Firma pri vývoze váži nádoby. Obec zverejňuje súčty a občan vidí váže
 - Súčet z menej ako 5 nádob sa nezobrazí (—), aby sa z neho nedala vyčítať jedna domácnosť. Čísla nádob sa verejne nezobrazujú nikde.
 - Prihlásený občan vidí navyše *Môj odpad*: posledný zber, súčet za zvolené obdobie a celkové množstvo, spolu aj po druhoch, a *Poplatok za odpad* za zvolený rok (pozri nižšie).
 
-**Prepojenie s občanom:** cez číslo nádoby (nálepka alebo čip). Občan môže mať viac nádob.
+**Prepojenie s občanom:** cez číslo nádoby (nálepka). Občan môže mať viac nádob. Každá nádoba má aj **číslo čipu**: jedno číslo patrí iba jednej nádobe a nádobu bez čísla čipu nejde občanovi priradiť. Občan vidí čísla čipov svojich nádob na stránke Odpady a v exporte svojich údajov. Import vážení (CSV, API) zatiaľ pracuje s číslom nádoby; či firma posiela číslo nádoby alebo čipu, sa preveruje.
 
 **Nádoby a poplatky** (*Administrácia → Nádoby a poplatky*, admin a zamestnanec):
-- *Občan*: zadajte e-mail občana (iba overený občan) a rok. Zobrazia sa jeho nádoby s veľkosťou, počtom vývozov, hmotnosťou a sumou, vypočítaná suma za rok, zaplatená suma a preplatok alebo nedoplatok.
-- Nádobu pridá (číslo + veľkosť 110, 120, 240 alebo 1100 l), zmení jej veľkosť alebo ju odoberie **iba admin**. Zamestnanec nádoby iba vidí.
+- *Občan*: zadajte e-mail občana (iba overený občan) a rok. Zobrazia sa jeho nádoby s veľkosťou, číslom čipu, počtom vývozov, hmotnosťou a sumou, vypočítaná suma za rok, zaplatená suma a preplatok alebo nedoplatok.
+- Nádobu pridá (číslo nádoby + číslo čipu + veľkosť 110, 120, 240 alebo 1100 l), zmení jej veľkosť alebo číslo čipu, alebo ju odoberie **iba admin**. Zamestnanec nádoby iba vidí; chýbajúce číslo čipu je označené *nezadané*.
+- Číslo čipu: písmená, číslice a pomlčka, 3 – 40 znakov; medzery sa pri uložení odstránia. Priradenej nádobe sa číslo čipu nedá zmazať, iba zmeniť. Formát od firmy zatiaľ nepoznáme, kontrola je preto voľná.
 - *Zaplatená suma za rok* (preddavok, ktorý občan obci zaplatil): zadáva admin aj zamestnanec. Kým sa nenapoja platby (fáza 2), zadáva sa ručne.
 - *Ceny na rok*: manipulácia s nádobou za jeden vývoz zvlášť pre 110, 120, 240 a 1100 l, správa čipu za nádobu na rok a cena za kg. Zadáva admin aj zamestnanec.
-- *Všetky nádoby* (iba admin): vyhľadávanie podľa čísla nádoby, mena alebo e-mailu; kliknutím na meno sa otvorí karta občana. Zamestnanec e-maily pri nádobách nevidí.
+- *Všetky nádoby* (iba admin): vyhľadávanie podľa čísla nádoby, čísla čipu, mena alebo e-mailu; kliknutím na meno sa otvorí karta občana. Zamestnanec e-maily pri nádobách nevidí.
 - Každá zmena cien, platieb a nádob sa zapíše do auditu.
 
 **Dočasný výpočet** (kým obec nedodá vzorec): za každú nádobu *počet vývozov × cena za manipuláciu podľa veľkosti + ročný poplatok za čip*, k tomu *odvážené kg × cena za kg*. Vývoz = jedno váženie nádoby. Nádoba bez veľkosti má manipuláciu 0 € a je označená. Rozdiel *vypočítaná suma − zaplatené*: kladný = nedoplatok, záporný = preplatok. Celý výpočet je vo funkcii `computeFee()` v [lib/waste-fees.js](lib/waste-fees.js); nový vzorec nahradí iba ju. Sumy sa počítajú v celých centoch (ceny s presnosťou na desaťtisícinu eura) a zaokrúhľujú sa po nádobách. Výpočet sa robí podľa súčasného priradenia nádob; občan na stránke vidí upozornenie, že ide o orientačnú sumu a záväznú určuje obec podľa VZN.
@@ -429,7 +430,7 @@ Firma pri vývoze váži nádoby. Obec zverejňuje súčty a občan vidí váže
 - Ak firma bude posielať údaje sama: nastavte `WASTE_INGEST_TOKEN` v `.env`. Firma potom posiela `POST /api/waste/ingest` s hlavičkou `Authorization: Bearer <token>` a telom `{ "records": [{ "date": "2026-12-01", "bin": "RU-0042", "type": "komunalny", "kg": 23.4 }] }`. Bez tokenu endpoint neexistuje (404).
 - Ak firma ponúkne vlastné API na sťahovanie: doplní sa iba prevodník, ktorý jej údaje prevedie na tieto záznamy a zavolá `importRecords()`.
 
-**Ukážkové údaje:** pri `SEED_DEMO=1` sa raz vytvorí 140 nádob (RU-0001 až RU-0140) s váženiami od 1. 1. 2025 po dnešok, veľkosti nádob, ukážkové ceny na každý rok a zaplatené sumy. Nádoby RU-0042 (120 l) a RU-0043 (240 l) patria ukážkovému občanovi `obcan@ruskov.local`.
+**Ukážkové údaje:** pri `SEED_DEMO=1` sa raz vytvorí 140 nádob (RU-0001 až RU-0140) s váženiami od 1. 1. 2025 po dnešok, veľkosti nádob, ukážkové čísla čipov (DEMO-0001 až DEMO-0140), ukážkové ceny na každý rok a zaplatené sumy. Nádoby RU-0042 (120 l) a RU-0043 (240 l) patria ukážkovému občanovi `obcan@ruskov.local`.
 
 ## Kamery a sčítanie dopravy
 

@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const cfg = require('./lib/config');
-const { db, audit, getSettings, seedDemo, seedBookingDemo, seedWasteDemo, seedWasteFeesDemo } = require('./lib/db');
+const { db, audit, getSettings, seedDemo, seedBookingDemo, seedWasteDemo, seedWasteFeesDemo, seedWasteChipsDemo } = require('./lib/db');
 const sec = require('./lib/security');
 const backup = require('./lib/backup');
 const { nowLocal, hhmm } = require('./lib/time');
@@ -355,7 +355,7 @@ route('GET', '/api/account/export', (ctx) => { // čl. 15 a 20 GDPR – prístup
     notifications: db.prepare('SELECT title, body, created_at, read_at FROM notifications WHERE user_id = ? ORDER BY id DESC').all(user.id),
     pushDevices: db.prepare('SELECT created_at, last_ok_at FROM push_subscriptions WHERE user_id = ?').all(user.id),
     bookings: db.prepare(`SELECT b.code, b.date, b.start_min, b.status, b.note, s.name service FROM bookings b JOIN services s ON s.id = b.service_id WHERE b.citizen_id = ? ORDER BY b.date DESC`).all(user.id),
-    wasteBins: db.prepare('SELECT code, size_l FROM waste_bins WHERE user_id = ?').all(user.id),
+    wasteBins: db.prepare('SELECT code, size_l, chip_no FROM waste_bins WHERE user_id = ?').all(user.id),
     wastePayments: db.prepare('SELECT year, paid_cents, updated_at FROM waste_payments WHERE user_id = ? ORDER BY year').all(user.id),
     wasteWeighings: db.prepare(`SELECT w.bin_code, w.collected_on, w.waste_type, w.weight_kg FROM waste_weighings w JOIN waste_bins b ON b.code = w.bin_code WHERE b.user_id = ? ORDER BY w.collected_on DESC`).all(user.id),
   };
@@ -660,6 +660,8 @@ async function bootstrap() {
     const waste = await seedWasteDemo(sec.hashPassword);
     if (waste) console.log(`  Ukážkové váženia odpadu: ${waste.rows} záznamov. Ukážkový občan: ${waste.email} (heslo ${waste.password})\n`);
     if (seedWasteFeesDemo()) console.log('  Ukážkové ceny za odpad, veľkosti nádob a zaplatené preddavky sú doplnené.\n');
+    const chips = seedWasteChipsDemo();
+    if (chips) console.log(`  Ukážkové čísla čipov doplnené k ${chips} nádobám.\n`);
   }
   if (!db.prepare("SELECT 1 FROM users WHERE role = 'admin'").get()) {
     const email = process.env.ADMIN_EMAIL || 'admin@ruskov.local';

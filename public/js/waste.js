@@ -94,7 +94,8 @@ function renderMine(mine) {
     $('#mine-body').innerHTML = '<p class="small muted">K vášmu kontu zatiaľ nie je priradená žiadna nádoba. Číslo nádoby (nálepka alebo čip na nádobe) vám priradí obecný úrad.</p>';
     return;
   }
-  $('#mine-bins').textContent = `${mine.bins.length === 1 ? 'Nádoba' : 'Nádoby'} ${mine.sizes.map((b) => b.size_l ? `${b.code} (${b.size_l} l)` : b.code).join(', ')}`;
+  const binLabel = (b) => { const info = [b.size_l && `${b.size_l} l`, b.chip_no && `čip ${b.chip_no}`].filter(Boolean); return info.length ? `${b.code} (${info.join(', ')})` : b.code; };
+  $('#mine-bins').textContent = `${mine.bins.length === 1 ? 'Nádoba' : 'Nádoby'} ${mine.sizes.map(binLabel).join(', ')}`;
   const sum = (rows) => rows.reduce((a, r) => a + r.kg, 0);
   const lastDate = mine.last.map((r) => r.date).sort().at(-1);
   const rows = W.types.filter((t) => mine.last.some((r) => r.type === t.code) || mine.allTime.some((r) => r.type === t.code)).map((t) => {
@@ -122,7 +123,7 @@ function renderFee(fee, mine) {
     ${fee.pricesSet ? `<div class="stats">
         <div class="stat"><span>Suma za vývozy</span><b>${eur(fee.total_cents)}</b><span>orientačný výpočet</span></div>
         <div class="stat"><span>Zaplatené</span><b>${fee.paid_cents === null ? '—' : eur(fee.paid_cents)}</b><span>${balance}</span></div></div>
-      <div class="table-wrap"><table class="table"><thead><tr><th>Nádoba</th><th>Vývozy</th><th>Manipulácia</th><th>Čip</th><th>Hmotnosť</th><th>Spolu</th></tr></thead><tbody>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Nádoba</th><th>Vývozy</th><th>Manipulácia</th><th>Správa čipu</th><th>Hmotnosť</th><th>Spolu</th></tr></thead><tbody>
         ${fee.lines.map((l) => `<tr><td>${h(l.code)}${l.size_l ? ` <small class="muted">${l.size_l} l</small>` : ''}</td><td>${l.collections}</td><td>${eur(l.handling_cents)}</td><td>${eur(l.chip_cents)}</td><td>${fmtNum(l.kg)} kg · ${eur(l.kg_cents)}</td><td><strong>${eur(l.total_cents)}</strong></td></tr>`).join('')}
       </tbody></table></div>
       <p class="hint">Orientačný výpočet: počet vývozov × cena za manipuláciu podľa veľkosti nádoby, ročný poplatok za čip a odvážené kg × cena za kg. Záväznú sumu určuje obec podľa VZN.</p>`
