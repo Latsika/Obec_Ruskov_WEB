@@ -164,7 +164,7 @@ VIEWS.bins = async function () {
 
   // ---------- ceny
   // pri kategórii podnikateľov a zaškrtnutom „Rovnaké ako pre občanov“ sú polia vypnuté (platia ceny občanov)
-  const applySame = () => { const same = !$('#pr-same-wrap').hidden && $('#pr-same').checked; $('#pr-fields [data-item]').forEach((i) => { i.disabled = same; }); };
+  const applySame = () => { const same = !$('#pr-same-wrap').hidden && $('#pr-same').checked; $$('#pr-fields [data-item]').forEach((i) => { i.disabled = same; }); };
   const loadPrices = async () => {
     const category = $('#pr-cat').value;
     const p = await api('/api/waste/prices?' + new URLSearchParams({ year: $('#pr-year').value, category }));
@@ -178,7 +178,7 @@ VIEWS.bins = async function () {
   $('#pr-same').addEventListener('change', applySame);
   $('#pr-form').addEventListener('submit', guard(async () => {
     const category = $('#pr-cat').value; const own = category === 'person' || !$('#pr-same').checked;
-    const prices = own ? Object.fromEntries($('#pr-fields [data-item]').map((i) => [i.dataset.item, i.value.trim()])) : {};
+    const prices = own ? Object.fromEntries($$('#pr-fields [data-item]').map((i) => [i.dataset.item, i.value.trim()])) : {};
     await api('/api/waste/prices', { method: 'PUT', body: { year: Number($('#pr-year').value), category, own, prices } });
     toast(`Ceny na rok ${$('#pr-year').value} (${$('#pr-cat').selectedOptions[0].textContent}) sú uložené.`);
     if (CARD.id) showOwner(CARD.id);

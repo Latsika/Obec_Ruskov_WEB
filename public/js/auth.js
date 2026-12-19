@@ -96,10 +96,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Typ konta: zobrazia sa iba polia pre zvolený typ
   const regType = () => $('input[name="r-type"]:checked').value;
   const applyRegType = () => {
-    $('#register-form [data-rtype]').forEach((el) => { el.hidden = !el.dataset.rtype.split(' ').includes(regType()); });
+    $$('#register-form [data-rtype]').forEach((el) => { el.hidden = !el.dataset.rtype.split(' ').includes(regType()); });
     ['r-company', 'r-ico'].forEach((id) => { $('#' + id).required = regType() !== 'person'; });
   };
-  $('input[name="r-type"]').forEach((r) => r.addEventListener('change', applyRegType));
+  $$('input[name="r-type"]').forEach((r) => r.addEventListener('change', applyRegType));
   applyRegType();
   let namesakeConfirmed = false; // po upozornení na menovca druhé odoslanie potvrdí, že ide o tú istú osobu
   $('#r-house').addEventListener('input', () => { namesakeConfirmed = false; });

@@ -31,7 +31,7 @@ const PROFILE_INPUTS = { account_type: 'p-type', first_name: 'p-first', last_nam
 async function initProfile() {
   $('#udaje').hidden = false;
   let namesakeConfirmed = false;
-  const applyType = () => { $('#profile-form [data-ptype]').forEach((el) => { el.hidden = !el.dataset.ptype.split(' ').includes($('#p-type').value); }); };
+  const applyType = () => { $$('#profile-form [data-ptype]').forEach((el) => { el.hidden = !el.dataset.ptype.split(' ').includes($('#p-type').value); }); };
   const show = async () => {
     const { profile: p, complete } = await api('/api/account/profile');
     const row = (label, value) => (value ? `<li><span class="muted small">${label}:</span> ${h(value)}</li>` : '');
