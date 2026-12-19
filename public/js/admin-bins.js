@@ -131,6 +131,15 @@ VIEWS.bins = async function () {
       <div id="ow-new"></div>
       <div class="field"><label for="ow-q">Hľadať platiteľa</label><input id="ow-q" type="search" placeholder="meno, obchodné meno, IČO, číslo domu, ulica, nádoba alebo čip"></div>
       <div id="ow-list"></div>
+      <details class="block-sm"><summary>Import platiteľov z CSV (Excel)</summary>
+        <form class="stack block-sm" id="oi-form">
+          <p class="small">Excel: <em>Uložiť ako → CSV (oddelené bodkočiarkou)</em>. Stĺpce: <code>typ;meno;priezvisko;st_ml;cislo_domu;ulica;obchodne_meno;ico;dic;ic_dph;sidlo;prevadzka;kontaktna_osoba</code>. Typ je občan, podnikateľ alebo firma (prázdny = občan). <a href="/files/platitelia-vzor.csv" download>Stiahnuť vzor</a></p>
+          <div class="inline"><div class="field"><label for="oi-file">Súbor CSV</label><input id="oi-file" type="file" accept=".csv,text/csv" required></div>
+            <label class="check"><input type="checkbox" id="oi-dry" checked> Iba skontrolovať (nič neuložiť)</label>
+            <button class="btn btn-primary" id="oi-btn">Nahrať</button></div>
+          <div id="oi-result"></div>
+        </form>
+      </details>
     </section>
     <section class="panel stack block-sm" id="bc-section" hidden>
       <div class="section-head"><h3>Karta platiteľa</h3><div class="field"><label for="bc-year">Rok</label><select id="bc-year">${yearOpts(thisYear)}</select></div></div>
@@ -195,6 +204,21 @@ VIEWS.bins = async function () {
   });
   $('#ow-new').addEventListener('click', (e) => { if (e.target.closest('#ow-cancel')) $('#ow-new').innerHTML = ''; });
 
+  // ---------- import platiteľov z CSV (najprv kontrola, potom uloženie)
+  $('#oi-form').addEventListener('submit', guard(async () => {
+    const file = $('#oi-file').files[0]; if (!file) throw new Error('Vyberte súbor.');
+    if (file.size > 2 * 1024 * 1024) throw new Error('Súbor je väčší ako 2 MB.');
+    const dry = $('#oi-dry').checked; $('#oi-btn').disabled = true;
+    try {
+      const r = await api('/api/waste/owners/import' + (dry ? '?dry=1' : ''), { method: 'POST', raw: await file.arrayBuffer(), headers: { 'Content-Type': 'text/csv' } });
+      const list = (items, key) => items.map((e) => `<li>riadok ${e.line}: ${h(e[key])}</li>`).join('');
+      $('#oi-result').innerHTML = `<div class="result-box ${r.rowsRejected ? 'warn' : ''}"><strong>${dry ? 'Kontrola (nič sa neuložilo)' : 'Nahraté'}:</strong> nových platiteľov ${fmtNum(r.rowsNew)}, odmietnutých riadkov ${fmtNum(r.rowsRejected)}.
+        ${r.errors.length ? `<ul class="small">${list(r.errors, 'error')}</ul>` : ''}${r.warnings.length ? `<p class="small">Upozornenia:</p><ul class="small">${list(r.warnings, 'warning')}</ul>` : ''}
+        ${dry && r.rowsNew ? '<p class="small">Ak je všetko v poriadku, zrušte „Iba skontrolovať“ a nahrajte súbor znova.</p>' : ''}</div>`;
+      if (!dry) { toast('Platitelia sú nahratí.'); loadOwners(); }
+    } finally { $('#oi-btn').disabled = false; }
+  }));
+
   // ---------- karta majiteľa
   async function showOwner(id) {
     CARD.id = id;
@@ -213,6 +237,7 @@ VIEWS.bins = async function () {
         <div class="chips">${r.pairCode ? `<span class="small">Párovací kód vytvorený ${fmtDateTime(r.pairCode.created_at)}, platí do ${fmtDateTime(r.pairCode.expires_at)}${r.pairCode.allPremises ? ' (všetky prevádzky s rovnakým IČO)' : ''}.</span>` : '<span class="small muted">Párovací kód zatiaľ nebol vytvorený.</span>'}
           <button class="btn btn-ghost btn-sm" type="button" id="bc-code-btn">${r.pairCode ? 'Vytvoriť nový párovací list' : 'Vytvoriť párovací list'}</button></div>
         <div id="bc-code"></div>
+        ${r.suggestions.length ? `<div class="result-box"><p class="small"><strong>Možné kontá</strong> (zhoda údajov z registrácie – spárujte, iba ak ide o tú istú osobu alebo firmu):</p><ul class="block-sm">${r.suggestions.map((s) => `<li>${h(s.name)} <span class="muted small">${h(s.email)} · ${h(s.reason)}</span> <button class="btn btn-ghost btn-sm" type="button" data-suggest="${h(s.email)}" data-name="${h(s.name)}">Spárovať</button></li>`).join('')}</ul></div>` : ''}
         <form class="inline" id="bc-link"><div class="field"><label for="bc-link-email">Spárovať konto – e-mail overeného konta</label><input id="bc-link-email" type="email" required></div><button class="btn btn-primary">Spárovať</button></form>
       </div>
       ${fee.pricesSet ? '' : `<div class="result-box warn">Ceny na rok ${year} nie sú zadané, výpočet je 0 €. Zadajte ich nižšie v časti Ceny.</div>`}
@@ -283,6 +308,13 @@ VIEWS.bins = async function () {
           toast(`Čip nádoby ${code} je vymenený.`); refresh();
         }));
         $('#cr-chip').focus();
+        return;
+      }
+      const sg = e.target.closest('[data-suggest]');
+      if (sg) {
+        if (!confirm(`Spárovať konto ${sg.dataset.name} (${sg.dataset.suggest}) s platiteľom ${owner.name}?`)) return;
+        await api(`/api/waste/owners/${owner.id}/accounts`, { method: 'POST', body: { email: sg.dataset.suggest } });
+        toast('Konto je spárované.'); refresh();
         return;
       }
       const un = e.target.closest('[data-unlink]');

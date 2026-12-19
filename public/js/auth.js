@@ -93,10 +93,29 @@ document.addEventListener('DOMContentLoaded', async () => {
       done(await api('/api/auth/passkey/verify', { method: 'POST', body: { challengeId: o.challengeId, credential } }));
     } catch (ex) { showErr(Passkey.friendlyError(ex)); } finally { btn.disabled = false; }
   });
+  // Typ konta: zobrazia sa iba polia pre zvolený typ
+  const regType = () => $('input[name="r-type"]:checked').value;
+  const applyRegType = () => {
+    $('#register-form [data-rtype]').forEach((el) => { el.hidden = !el.dataset.rtype.split(' ').includes(regType()); });
+    ['r-company', 'r-ico'].forEach((id) => { $('#' + id).required = regType() !== 'person'; });
+  };
+  $('input[name="r-type"]').forEach((r) => r.addEventListener('change', applyRegType));
+  applyRegType();
+  let namesakeConfirmed = false; // po upozornení na menovca druhé odoslanie potvrdí, že ide o tú istú osobu
+  $('#r-house').addEventListener('input', () => { namesakeConfirmed = false; });
+  $('#r-suffix').addEventListener('change', () => { namesakeConfirmed = false; });
   submit($('#register-form'), async () => {
     if (!$('#r-consent').checked) throw new Error('Pre vytvorenie konta potvrďte oboznámenie so spracúvaním údajov.');
     const email = $('#r-email').value.trim();
-    await api('/api/auth/register', { method: 'POST', body: { name: $('#r-name').value, email, password: $('#r-pass').value, consent: true } });
+    const v = (id) => $('#' + id).value.trim();
+    const body = { account_type: regType(), first_name: v('r-first'), last_name: v('r-last'), email, password: $('#r-pass').value, consent: true,
+      pair_code: v('r-code'), namesake_confirmed: namesakeConfirmed,
+      ...(regType() === 'person' ? { house_no: v('r-house'), street: v('r-street'), name_suffix: v('r-suffix') || null }
+        : { company_name: v('r-company'), ico: v('r-ico'), dic: v('r-dic'), ic_dph: v('r-icdph'), seat: v('r-seat') }) };
+    try { await api('/api/auth/register', { method: 'POST', body }); } catch (ex) {
+      if (ex.code === 'namesake') { namesakeConfirmed = true; throw new Error(ex.message + ' Kliknite znova na Vytvoriť konto.'); }
+      throw ex;
+    }
     showVerify(email, 'Skontrolujte svoj e-mail', `Na adresu ${email} sme poslali odkaz na overenie. Kliknite naň a potom sa prihláste. Kým adresu nepotvrdíte, prihlásenie nie je možné.`);
   });
 });

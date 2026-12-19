@@ -29,6 +29,26 @@
     <p class="hint" id="push-hint"></p>
     <div class="stack" id="notif-list"></div>
   </section>
+  <section class="panel stack block-sm" id="udaje" hidden>
+    <div class="section-head"><h3>Moje údaje</h3><button class="btn btn-ghost btn-sm" type="button" id="profile-edit">Upraviť</button></div>
+    <div id="profile-view"></div>
+    <form class="stack" id="profile-form" hidden novalidate>
+      <div class="field"><label for="p-type">Typ konta</label><select id="p-type"><option value="person">Občan</option><option value="business_fo">Podnikateľ – fyzická osoba</option><option value="business_po">Firma – právnická osoba</option></select></div>
+      <div class="form-grid">
+        <div class="field" data-ptype="business_fo business_po"><label for="p-company">Obchodné meno</label><input id="p-company" maxlength="120"></div>
+        <div class="field" data-ptype="business_fo business_po"><label for="p-ico">IČO</label><input id="p-ico" inputmode="numeric" maxlength="10"></div>
+        <div class="field"><label for="p-first">Meno</label><input id="p-first" maxlength="60" required></div>
+        <div class="field"><label for="p-last">Priezvisko</label><input id="p-last" maxlength="60" required></div>
+        <div class="field" data-ptype="person"><label for="p-house">Číslo domu (Ruskov …, nepovinné)</label><input id="p-house" maxlength="12"></div>
+        <div class="field" data-ptype="person"><label for="p-street">Ulica (nepovinné)</label><input id="p-street" maxlength="80"></div>
+        <div class="field" data-ptype="person"><label for="p-suffix">Rozlíšenie st./ml.</label><select id="p-suffix"><option value="">—</option><option value="st.">st.</option><option value="ml.">ml.</option></select></div>
+        <div class="field" data-ptype="business_fo business_po"><label for="p-dic">DIČ (nepovinné)</label><input id="p-dic" inputmode="numeric" maxlength="12"></div>
+        <div class="field" data-ptype="business_fo business_po"><label for="p-icdph">IČ DPH (nepovinné)</label><input id="p-icdph" maxlength="14"></div>
+        <div class="field" data-ptype="business_fo business_po"><label for="p-seat">Sídlo (nepovinné)</label><input id="p-seat" maxlength="200"></div>
+      </div>
+      <div class="chips"><button class="btn btn-primary" type="submit">Uložiť</button><button class="btn btn-ghost" type="button" id="profile-cancel">Zrušiť</button></div>
+    </form>
+  </section>
   <section class="panel stack block-sm" id="odpady">
     <h3>Odpady a poplatok</h3>
     <p class="small">Vážený odpad, nádoby a poplatok svojej domácnosti alebo firmy uvidíte na stránke Odpady. Ak máte párovací list z obecného úradu, zadajte tam kód.</p>

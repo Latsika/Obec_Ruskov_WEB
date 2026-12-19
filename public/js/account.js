@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (u.role !== 'citizen') { const a = document.createElement('a'); a.href = homeFor(u); a.className = 'btn btn-primary btn-sm'; a.textContent = ['mayor', 'deputy'].includes(u.role) ? 'Prejsť do Zastupiteľstva' : 'Prejsť do administrácie'; $('#who').after(a); }
 
   loadBookings(); initPush(); loadNotifications(); initMailPreference();
+  if (u.role === 'citizen') initProfile();
   setInterval(() => { if (!document.hidden) { loadBookings(); loadNotifications(); } }, 60_000);
   const { documents } = await api('/api/documents');
   const docs = documents.filter((d) => d.visibility === 'citizens');
@@ -22,6 +23,42 @@ document.addEventListener('DOMContentLoaded', async () => {
     catch (ex) { toast(ex.message, true); }
   });
 });
+
+// ---------- Moje údaje: typ konta, meno, adresa v obci, firemné údaje
+const PROFILE_TYPES = { person: 'Občan', business_fo: 'Podnikateľ – fyzická osoba', business_po: 'Firma – právnická osoba' };
+const PROFILE_INPUTS = { account_type: 'p-type', first_name: 'p-first', last_name: 'p-last', name_suffix: 'p-suffix', house_no: 'p-house', street: 'p-street',
+  company_name: 'p-company', ico: 'p-ico', dic: 'p-dic', ic_dph: 'p-icdph', seat: 'p-seat' };
+async function initProfile() {
+  $('#udaje').hidden = false;
+  let namesakeConfirmed = false;
+  const applyType = () => { $('#profile-form [data-ptype]').forEach((el) => { el.hidden = !el.dataset.ptype.split(' ').includes($('#p-type').value); }); };
+  const show = async () => {
+    const { profile: p, complete } = await api('/api/account/profile');
+    const row = (label, value) => (value ? `<li><span class="muted small">${label}:</span> ${h(value)}</li>` : '');
+    $('#profile-view').innerHTML = (complete ? '' : '<div class="result-box warn">Doplňte svoje údaje. Pomôžu obecnému úradu spárovať vaše konto s nádobami na odpad.</div>')
+      + `<ul class="block-sm">${row('Typ konta', PROFILE_TYPES[p.account_type])}${row('Obchodné meno', p.company_name)}${row('IČO', p.ico)}${row('DIČ', p.dic)}${row('IČ DPH', p.ic_dph)}${row('Sídlo', p.seat)}
+        ${row('Meno', [p.first_name, p.last_name, p.name_suffix].filter(Boolean).join(' '))}${row('Adresa', p.house_no ? `Ruskov ${p.house_no}${p.street ? ', ' + p.street : ''}` : '')}</ul>`;
+    for (const [k, id] of Object.entries(PROFILE_INPUTS)) $('#' + id).value = p[k] || (k === 'account_type' ? 'person' : '');
+    applyType();
+  };
+  $('#p-type').addEventListener('change', applyType);
+  ['p-first', 'p-last', 'p-house', 'p-suffix'].forEach((id) => $('#' + id).addEventListener('change', () => { namesakeConfirmed = false; }));
+  $('#profile-edit').onclick = () => { $('#profile-form').hidden = false; $('#profile-edit').hidden = true; };
+  $('#profile-cancel').onclick = () => { $('#profile-form').hidden = true; $('#profile-edit').hidden = false; show(); };
+  $('#profile-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(Object.entries(PROFILE_INPUTS).map(([k, id]) => [k, $('#' + id).value.trim()]));
+    body.name_suffix = body.name_suffix || null; body.namesake_confirmed = namesakeConfirmed;
+    try {
+      await api('/api/account/profile', { method: 'PUT', body });
+      toast('Údaje sú uložené.'); $('#profile-form').hidden = true; $('#profile-edit').hidden = false; namesakeConfirmed = false; show();
+    } catch (ex) {
+      if (ex.code === 'namesake') { namesakeConfirmed = true; toast(ex.message + ' Kliknite znova na Uložiť.', true); return; }
+      toast(ex.message, true);
+    }
+  });
+  await show();
+}
 
 const STATUS = { booked: 'Objednané', done: 'Vybavené', cancelled: 'Zrušené', no_show: 'Neprišli ste' };
 async function loadBookings() {

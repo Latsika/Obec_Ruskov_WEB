@@ -28,6 +28,8 @@ const loginLimiter = sec.createLimiter({ windowMs: 15 * 60e3, max: 8 });
 const registerLimiter = sec.createLimiter({ windowMs: 60 * 60e3, max: 5 });
 const apiLimiter = sec.createLimiter({ windowMs: 60e3, max: 300 });
 const verifyMailLimiter = sec.createLimiter({ windowMs: 60 * 60e3, max: 3 }); // e-maily s odkazom na jednu adresu za hodinu
+const namesakeLimiter = sec.createLimiter({ windowMs: 60 * 60e3, max: 10 }); // overenia menovcov pri registrácii z jednej IP
+const { readProfile, PROFILE_FIELDS } = require('./lib/profile');
 const VERIFY_LINK_HOURS = 24;
 const UNVERIFIED_DELETE_DAYS = 7;
 
@@ -252,13 +254,28 @@ function deleteUnverifiedAccounts() {
 // Odpoveď je rovnaká, či účet s adresou existuje alebo nie (neprezrádza, kto má konto).
 route('POST', '/api/auth/register', { csrf: false }, async (ctx) => {
   const ip = clientIp(ctx.req);
-  if (!registerLimiter.hit(ip).allowed) throw new HttpError(429, 'Príliš veľa registrácií. Skúste to neskôr.');
   const b = await readJson(ctx.req);
-  const email = sec.cleanText(b.email, 254).toLowerCase(); const name = sec.cleanText(b.name, 120);
+  const email = sec.cleanText(b.email, 254).toLowerCase();
   if (!sec.EMAIL_RE.test(email)) throw new HttpError(400, 'Zadajte platný e-mail.');
-  if (name.length < 2) throw new HttpError(400, 'Zadajte meno a priezvisko.');
+  // staršie klienty posielajú jedno pole name – rozdelí sa pri prvej medzere
+  if (b.first_name === undefined && b.last_name === undefined && typeof b.name === 'string') {
+    const n = sec.cleanText(b.name, 120); const i = n.indexOf(' ');
+    if (i < 1) throw new HttpError(400, 'Zadajte meno a priezvisko.');
+    Object.assign(b, { first_name: n.slice(0, i), last_name: n.slice(i + 1) });
+  }
+  const profile = readProfile(b, HttpError);
   const pwErr = sec.passwordProblem(b.password, email); if (pwErr) throw new HttpError(400, pwErr);
   if (b.consent !== true) throw new HttpError(400, 'Pre vytvorenie účtu je potrebné potvrdiť oboznámenie so spracúvaním osobných údajov.');
+  // Menovec na rovnakom čísle domu: upozorniť, ale neblokovať (môže ísť o osobu, ktorú už eviduje úrad).
+  if (profile.house_no && b.namesake_confirmed !== true) {
+    if (!namesakeLimiter.hit(ip).allowed) throw new HttpError(429, 'Príliš veľa pokusov. Skúste to neskôr.');
+    const namesake = wasteOwners.findNamesake(profile);
+    if (namesake) throw Object.assign(new HttpError(409, `Na adrese Ruskov ${profile.house_no} už evidujeme osobu s menom ${namesake}. Ak ste to vy, pokračujte. Ak nie, vyberte rozlíšenie st. alebo ml.`), { code: 'namesake' });
+  }
+  const pairHash = wasteOwners.pairCodeForRegistration(b.pair_code, ip);
+  const name = profile.name;
+  // limit platí pre skutočné vytvorenie konta (hash hesla, zápis, e-mail); chybné kódy a menovci majú vlastné limity
+  if (!registerLimiter.hit(ip).allowed) throw new HttpError(429, 'Príliš veľa registrácií. Skúste to neskôr.');
   const hash = await sec.hashPassword(b.password); // vždy, aby čas odpovede neprezradil existujúci účet
   const existing = db.prepare('SELECT id, email, name, email_verified_at FROM users WHERE email = ?').get(email);
   if (existing) {
@@ -267,8 +284,9 @@ route('POST', '/api/auth/register', { csrf: false }, async (ctx) => {
     }
     audit(existing.id, 'user.register_existing', '', sec.anonymizeIp(ip));
   } else {
-    const r = db.prepare("INSERT INTO users (email, name, pass_hash, role, consent_version, consent_at) VALUES (?,?,?,'citizen',?, datetime('now'))")
-      .run(email, name, hash, cfg.consentVersion);
+    const r = db.prepare(`INSERT INTO users (email, name, pass_hash, role, consent_version, consent_at, pending_pair_hash, ${PROFILE_FIELDS.join(', ')})
+      VALUES (?,?,?,'citizen',?, datetime('now'), ?, ${PROFILE_FIELDS.map(() => '?').join(', ')})`)
+      .run(email, name, hash, cfg.consentVersion, pairHash, ...PROFILE_FIELDS.map((k) => profile[k]));
     const id = Number(r.lastInsertRowid);
     verifyMailLimiter.hit(email);
     sendVerificationEmail({ id, email, name });
@@ -289,6 +307,7 @@ route('POST', '/api/auth/verify', { csrf: false }, async (ctx) => {
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
   audit(t.user_id, 'user.email_verified');
+  wasteOwners.pairPending(t.user_id); // kód z registrácie (ak bol zadaný)
   json(ctx.res, 200, { ok: true });
 });
 
@@ -348,12 +367,32 @@ route('POST', '/api/account/password', async (ctx) => {
 // podmienka „patrí majiteľovi spárovanému s kontom ?“ (stĺpec owner_id), parameter = id konta
 const MY_OWNERS = 'owner_id IN (SELECT owner_id FROM waste_owner_accounts WHERE user_id = ?)';
 
+// Moje údaje: typ konta, meno, adresa v obci, firemné údaje (iba občianske kontá)
+route('GET', '/api/account/profile', (ctx) => {
+  const user = need(ctx, 'citizen');
+  const p = db.prepare(`SELECT ${PROFILE_FIELDS.join(', ')} FROM users WHERE id = ?`).get(user.id);
+  json(ctx.res, 200, { profile: { ...p }, complete: !!(p.first_name && p.last_name) });
+});
+route('PUT', '/api/account/profile', async (ctx) => {
+  const user = need(ctx, 'citizen'); const b = await readJson(ctx.req);
+  const p = readProfile(b, HttpError);
+  const current = db.prepare('SELECT first_name, last_name, name_suffix, house_no FROM users WHERE id = ?').get(user.id);
+  const changedIdentity = ['first_name', 'last_name', 'name_suffix', 'house_no'].some((k) => (current[k] || null) !== p[k]);
+  if (p.house_no && changedIdentity && b.namesake_confirmed !== true) {
+    const namesake = wasteOwners.findNamesake(p, user.id);
+    if (namesake) throw Object.assign(new HttpError(409, `Na adrese Ruskov ${p.house_no} už evidujeme osobu s menom ${namesake}. Ak ste to vy, pokračujte. Ak nie, vyberte rozlíšenie st. alebo ml.`), { code: 'namesake' });
+  }
+  db.prepare(`UPDATE users SET name = ?, ${PROFILE_FIELDS.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(p.name, ...PROFILE_FIELDS.map((k) => p[k]), user.id);
+  audit(user.id, 'user.profile_update');
+  json(ctx.res, 200, { ok: true });
+});
+
 route('GET', '/api/account/export', (ctx) => { // čl. 15 a 20 GDPR – prístup a prenosnosť
   const user = need(ctx);
   const data = {
     exportedAt: new Date().toISOString(),
     controller: getSettings().municipality,
-    account: db.prepare('SELECT id, email, name, role, consent_version, consent_at, email_verified_at, mail_info, created_at, last_login_at FROM users WHERE id = ?').get(user.id),
+    account: db.prepare(`SELECT id, email, name, role, consent_version, consent_at, email_verified_at, mail_info, created_at, last_login_at, ${PROFILE_FIELDS.join(', ')} FROM users WHERE id = ?`).get(user.id),
     activity: db.prepare('SELECT ts, action, detail, ip FROM audit WHERE user_id = ? ORDER BY ts DESC').all(user.id),
     notifications: db.prepare('SELECT title, body, created_at, read_at FROM notifications WHERE user_id = ? ORDER BY id DESC').all(user.id),
     pushDevices: db.prepare('SELECT created_at, last_ok_at FROM push_subscriptions WHERE user_id = ?').all(user.id),
@@ -600,7 +639,7 @@ require('./lib/campaigns')({ route, need, json, HttpError, readJson, db, audit, 
 // ---- vážený odpad: verejné súčty, môj odpad, nahrávanie CSV, príprava na API firmy
 require('./lib/waste')({ route, need, json, HttpError, readJson, readBody, db, audit, cfg });
 const { feeFor } = require('./lib/waste-fees')({ route, need, json, HttpError, readJson, db, audit });
-require('./lib/waste-owners')({ route, need, json, HttpError, readJson, db, audit, feeFor, sec, clientIp, notify: queue.notify });
+const wasteOwners = require('./lib/waste-owners')({ route, need, json, HttpError, readJson, readBody, db, audit, feeFor, sec, clientIp, notify: queue.notify });
 
 // ---- podnety občanov (aj bez prihlásenia) → priestor Zastupiteľstvo
 require('./lib/podnety')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, ledger, notify: queue.notify, clientIp });
