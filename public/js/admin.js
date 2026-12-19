@@ -11,7 +11,7 @@ const TABS = [
   ['waste', 'Odpady', 'trash', ['admin', 'employee', 'mayor', 'deputy']], // poslanec iba ako zástupca starostu
   ['bins', 'Nádoby a poplatky', 'coin', ['admin', 'employee']],
   ['users', 'Používatelia a role', 'users', ['admin']],
-  ['contacts', 'Kontakty', 'phone', ['admin']],
+  ['contacts', 'Kontakty a oddelenia', 'phone', ['admin']],
   ['cameras', 'Kamery a doprava', 'cam', ['admin']],
   ['backups', 'Zálohy', 'db', ['admin']],
   ['audit', 'Auditný log', 'shield', ['admin']],

@@ -14,7 +14,7 @@ async function resizePhoto(file) {
 }
 
 VIEWS.contacts = async function () {
-  const { contacts, departments } = await api('/api/admin/contacts');
+  const [{ contacts, departments }, depAdmin] = await Promise.all([api('/api/admin/contacts'), api('/api/admin/departments')]);
   const deptNames = (c) => c.departments.map((d) => d.name).join(', ') || '—';
   main().innerHTML = `<h1>Kontakty</h1>
     <p class="muted">Kontakty na zamestnancov na stránke <a href="/kontakty">Kontakty</a> a pri oddeleniach na úvodnej stránke. Sú nezávislé od prihlasovacích kont. Uvádzajte iba služobný telefón a e-mail.</p>
@@ -26,9 +26,63 @@ VIEWS.contacts = async function () {
         <td>${c.visible ? 'zobrazený' : '<span class="muted">skrytý</span>'}</td>
         <td><button class="btn btn-ghost btn-sm" type="button" data-edit="${c.id}">Upraviť</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">Zatiaľ žiadne kontakty.</td></tr>'}
     </tbody></table></div>
-    <div id="ct-form-box"></div>`;
+    <div id="ct-form-box"></div>
+    <h2 class="block-sm">Oddelenia a úseky</h2>
+    <p class="muted">Oddelenia na stránke Kontakty. Ak má oddelenie zaškrtnuté „Záložka v sekcii Úrad“, zobrazí sa aj na úvodnej stránke a pri objednávaní termínu. Zmazať sa dá iba nepoužívané oddelenie, používané sa dá skryť.</p>
+    <div class="section-head"><strong>${depAdmin.departments.length} oddelení</strong><button class="btn btn-primary btn-sm" type="button" id="dp-new">Nové oddelenie</button></div>
+    <div class="table-wrap"><table><thead><tr><th>Názov</th><th>Telefón / e-mail</th><th>Kontakty</th><th>Zamestnanci</th><th>Služby</th><th>Stav</th><th></th></tr></thead><tbody>
+      ${depAdmin.departments.map((d) => `<tr><td>${I[d.icon] || I.doc} ${h(d.name)}</td><td>${h([d.phone, d.email].filter(Boolean).join(' · ') || '—')}</td>
+        <td>${d.usage.contacts}</td><td>${d.usage.employees}</td><td>${d.usage.services}</td>
+        <td>${d.visible ? (d.on_home ? 'zobrazené · v sekcii Úrad' : 'zobrazené') : '<span class="muted">skryté</span>'}</td>
+        <td><button class="btn btn-ghost btn-sm" type="button" data-dept="${d.id}">Upraviť</button></td></tr>`).join('')}
+    </tbody></table></div>
+    <div id="dp-form-box"></div>`;
   $('#ct-new').onclick = () => openForm(null);
+  $('#dp-new').onclick = () => openDeptForm(null);
+  main().addEventListener('click', (e) => { const b = e.target.closest('[data-dept]'); if (b) openDeptForm(depAdmin.departments.find((d) => d.id === Number(b.dataset.dept))); });
   main().addEventListener('click', (e) => { const b = e.target.closest('[data-edit]'); if (b) openForm(contacts.find((c) => c.id === Number(b.dataset.edit))); });
+
+  function openDeptForm(d) {
+    const v = (k) => h(d?.[k] ?? '');
+    const box = $('#dp-form-box');
+    box.innerHTML = `<form class="panel stack block-sm" id="dp-form" novalidate>
+      <h3>${d ? `Upraviť oddelenie: ${h(d.name)}` : 'Nové oddelenie'}</h3>
+      <div class="form-grid">
+        <div class="field"><label for="dp-name">Názov</label><input id="dp-name" maxlength="100" required value="${v('name')}" placeholder="napr. Školská jedáleň"></div>
+        <div class="field"><label for="dp-location">Miesto (nepovinné)</label><input id="dp-location" maxlength="150" value="${v('location')}" placeholder="napr. prízemie, dvere č. 2"></div>
+        <div class="field"><label for="dp-phone">Spoločný telefón (nepovinné)</label><input id="dp-phone" type="tel" maxlength="25" value="${v('phone')}"></div>
+        <div class="field"><label for="dp-email">Spoločný e-mail (nepovinné)</label><input id="dp-email" type="email" maxlength="254" value="${v('email')}"></div>
+        <div class="field"><label for="dp-icon">Ikona</label><select id="dp-icon">${depAdmin.icons.map((i) => `<option value="${i}" ${(d?.icon || 'doc') === i ? 'selected' : ''}>${i}</option>`).join('')}</select></div>
+        <div class="field"><label for="dp-sort">Poradie</label><input id="dp-sort" type="number" min="0" max="999" value="${d?.sort ?? 10}"></div>
+      </div>
+      <div class="field"><label for="dp-desc">Popis (nepovinné)</label><textarea id="dp-desc" rows="2" maxlength="500">${v('description')}</textarea></div>
+      <div class="field"><label for="dp-agenda">Čo vybavuje – jedna položka na riadok (nepovinné)</label><textarea id="dp-agenda" rows="4">${h((d?.agenda || []).join('\n'))}</textarea></div>
+      <label class="check"><input type="checkbox" id="dp-visible" ${!d || d.visible ? 'checked' : ''}> Zobraziť na webe</label>
+      <label class="check"><input type="checkbox" id="dp-home" ${d?.on_home ? 'checked' : ''}> Záložka v sekcii Úrad na úvodnej stránke a pri objednávaní termínu</label>
+      ${d?.usage.services && !d.on_home ? '<p class="hint">Oddelenie má služby na objednanie, ale bez záložky v sekcii Úrad sa na ne občan neobjedná.</p>' : ''}
+      <div class="chips"><button class="btn btn-primary" type="submit">${d ? 'Uložiť zmeny' : 'Pridať oddelenie'}</button>
+        <button class="btn btn-ghost" type="button" id="dp-cancel">Zrušiť</button>
+        ${d ? '<button class="btn btn-ghost" type="button" id="dp-delete">Zmazať oddelenie</button>' : ''}</div>
+    </form>`;
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('#dp-name').focus();
+    $('#dp-cancel').onclick = () => { box.innerHTML = ''; };
+    $('#dp-form').addEventListener('submit', guard(async () => {
+      const body = {
+        name: $('#dp-name').value, location: $('#dp-location').value, phone: $('#dp-phone').value, email: $('#dp-email').value,
+        icon: $('#dp-icon').value, sort: Number($('#dp-sort').value) || 0, description: $('#dp-desc').value, agenda: $('#dp-agenda').value,
+        visible: $('#dp-visible').checked, on_home: $('#dp-home').checked,
+      };
+      await api(d ? `/api/admin/departments/${d.id}` : '/api/admin/departments', { method: d ? 'PUT' : 'POST', body });
+      toast(d ? 'Oddelenie je uložené.' : 'Oddelenie je pridané.');
+      show('contacts');
+    }));
+    $('#dp-delete')?.addEventListener('click', guard(async () => {
+      if (!confirm(`Naozaj zmazať oddelenie ${d.name}?`)) return;
+      await api(`/api/admin/departments/${d.id}`, { method: 'DELETE' });
+      toast('Oddelenie je zmazané.'); show('contacts');
+    }));
+  }
 
   function openForm(c) {
     const v = (k) => h(c?.[k] ?? '');
@@ -45,8 +99,8 @@ VIEWS.contacts = async function () {
         <div class="field"><label for="ct-email">Služobný e-mail (nepovinné)</label><input id="ct-email" type="email" maxlength="254" value="${v('email')}"></div>
         <div class="field"><label for="ct-sort">Poradie na stránke</label><input id="ct-sort" type="number" min="0" max="999" value="${c?.sort ?? 0}"></div>
       </div>
-      <fieldset class="field"><legend>Oddelenie (nepovinné – bez oddelenia sa zobrazí v časti „Vedenie obce a ďalšie kontakty“)</legend>
-        <div class="chips">${departments.map((d) => `<label class="check"><input type="checkbox" name="ct-dept" value="${d.id}" ${c?.departments.some((x) => x.id === d.id) ? 'checked' : ''}> ${h(d.name)}</label>`).join('')}</div></fieldset>
+      <fieldset class="field"><legend>Oddelenie (povinné, aspoň jedno – občan uvidí, kam píše)</legend>
+        <div class="chips">${departments.map((d) => `<label class="check"><input type="checkbox" name="ct-dept" value="${d.id}" ${c?.departments.some((x) => x.id === d.id) ? 'checked' : ''}> ${h(d.name)}${d.visible ? '' : ' (skryté)'}</label>`).join('')}</div></fieldset>
       <label class="check"><input type="checkbox" id="ct-visible" ${!c || c.visible ? 'checked' : ''}> Zobraziť na webe</label>
       <div class="chips"><button class="btn btn-primary" type="submit">${c ? 'Uložiť zmeny' : 'Pridať kontakt'}</button>
         <button class="btn btn-ghost" type="button" id="ct-cancel">Zrušiť</button>

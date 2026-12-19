@@ -641,7 +641,8 @@ require('./lib/waste')({ route, need, json, HttpError, readJson, readBody, db, a
 const { feeFor } = require('./lib/waste-fees')({ route, need, json, HttpError, readJson, db, audit });
 const wasteOwners = require('./lib/waste-owners')({ route, need, json, HttpError, readJson, readBody, db, audit, feeFor, sec, clientIp, notify: queue.notify });
 
-// ---- kontakty na zamestnancov s fotkou (spravuje admin)
+// ---- kontakty na zamestnancov s fotkou a oddelenia úradu (spravuje admin)
+require('./lib/departments')({ route, need, json, HttpError, readJson, db, audit, sec });
 require('./lib/contacts')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg });
 
 // ---- podnety občanov (aj bez prihlásenia) → priestor Zastupiteľstvo

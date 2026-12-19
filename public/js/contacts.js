@@ -5,10 +5,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   const box = $('#contacts');
   try {
     const { contacts, departments } = await api('/api/contacts');
-    const groups = departments.map((d) => ({ name: d.name, people: contacts.filter((c) => c.departments.some((x) => x.id === d.id)) }));
-    groups.push({ name: 'Vedenie obce a ďalšie kontakty', people: contacts.filter((c) => !c.departments.length) });
-    const shown = groups.filter((g) => g.people.length);
-    box.innerHTML = shown.map((g) => `<section class="block-sm"><h2>${h(g.name)}</h2><div class="contact-grid">${g.people.map((c) => contactCard(c)).join('')}</div></section>`).join('')
+    const deptInfo = (d) => {
+      const email = decodeEmail(d.email_enc);
+      const parts = [d.location && h(d.location), d.phone && `<a href="${h(telHref(d.phone))}">${I.phone}${h(d.phone)}</a>`, email && `<a href="mailto:${h(email)}">${h(email)}</a>`].filter(Boolean);
+      return parts.length ? `<p class="small dept-info">${parts.join(' · ')}</p>` : '';
+    };
+    const sections = departments.map((d) => ({ d, people: contacts.filter((c) => c.departments.some((x) => x.id === d.id)) }))
+      .filter((g) => g.people.length || g.d.phone || g.d.email_enc);
+    box.innerHTML = sections.map(({ d, people }) => `<section class="block-sm" id="${h(d.slug)}"><h2>${h(d.name)}</h2>${deptInfo(d)}
+      ${people.length ? `<div class="contact-grid">${people.map((c) => contactCard(c)).join('')}</div>` : ''}</section>`).join('')
       || '<div class="empty">Kontakty pripravujeme. Zatiaľ volajte na číslo úradu uvedené v pätičke.</div>';
   } catch (e) {
     box.innerHTML = `<div class="form-error">${h(e.message)}</div>`;

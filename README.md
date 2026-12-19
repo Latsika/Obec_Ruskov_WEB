@@ -80,7 +80,7 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Ochrana osobných údajov | http://localhost:3000/ochrana-udajov |
 | Poslať mail všetkým kontám s odberom (posiela zamestnanec, redaktor, starosta, admin) | http://localhost:3000/admin#mail |
 | Kontakty na zamestnancov úradu | http://localhost:3000/kontakty |
-| Kontakty: správa (iba admin) | http://localhost:3000/admin#contacts |
+| Kontakty a oddelenia: správa (iba admin) | http://localhost:3000/admin#contacts |
 | Odpady: súčty za obec a môj odpad | http://localhost:3000/odpady |
 | Odpady: nahratie CSV | http://localhost:3000/admin#waste |
 | Nádoby a poplatky: majitelia nádob, ceny, zaplatené sumy | http://localhost:3000/admin#bins |
@@ -128,6 +128,7 @@ lib/waste-fees.js    poplatky za odpad: ceny na rok, zaplatené sumy, dočasný 
 lib/waste-owners.js  platitelia (majitelia nádob): občan, podnikateľ – FO, firma – PO, IČO, menovci st./ml., spárovanie s kontami,
                      párovacie kódy, návrhy spárovania, import platiteľov z CSV
 lib/contacts.js      kontakty na zamestnancov s fotkou (súhlas so zverejnením, odstránenie skrytých údajov z fotky)
+lib/departments.js   oddelenia úradu: správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného
 lib/profile.js       údaje konta občana (typ, meno, adresa v obci, firemné údaje) pri registrácii a v Konte
 public/files/        vzory CSV pre odpady (váženia) a platiteľov
 scripts/restore.js   obnova zo zálohy
@@ -201,13 +202,18 @@ Rolu nastavuje admin v časti *Používatelia a role*. Zmena roly alebo zablokov
 - Každá zmena priradenia sa zapíše do auditu.
 
 ## Kontakty na zamestnancov (`/kontakty`)
-- Stránka **Kontakty** zobrazí zamestnancov podľa oddelení: fotka (alebo iniciály), meno s titulom, pozícia, služobný telefón, mobil a e-mail. Kontakt vo viacerých oddeleniach je v každom z nich, kontakt bez oddelenia je v časti *Vedenie obce a ďalšie kontakty*. Odkaz *Kontakt* v menu vedie sem, úradné hodiny a adresa ostávajú v pätičke.
+- Stránka **Kontakty** zobrazí zamestnancov podľa oddelení: fotka (alebo iniciály), meno s titulom, pozícia, služobný telefón, mobil a e-mail. Pri oddelení je aj jeho spoločný telefón, e-mail a miesto. Kontakt vo viacerých oddeleniach je v každom z nich. **Oddelenie je pri kontakte povinné**, aby občan vedel, kam píše. Odkaz *Kontakt* v menu vedie sem, úradné hodiny a adresa ostávajú v pätičke.
 - Kontakty oddelenia sú aj pri oddelení v sekcii *Úrad* na úvodnej stránke.
 - **Spravuje iba admin** (*Administrácia → Kontakty*): pridanie, úprava, poradie, skrytie a zmazanie. Kontakty sú **samostatné záznamy, nezávislé od prihlasovacích kont** (kontakt môže mať aj človek bez konta).
 - **Fotka iba so súhlasom zamestnanca:** nahrať ju možno len po zaškrtnutí súhlasu; uloží sa, kedy a kto súhlas zaznamenal. Pri odvolaní súhlasu admin fotku odstráni a súbor sa zmaže zo servera.
 - Fotka sa v prehliadači zmenší na štvorec 400 × 400 (JPEG). Server prijme iba JPG alebo PNG do 2 MB, overí obsah a odstráni skryté údaje (EXIF vrátane GPS, komentáre, textové údaje PNG). Fotky sú v `data/uploads/contacts` a sú súčasťou záloh; pri vydaní sa kontroluje odtlačok SHA-256.
 - **E-maily sú skryté pred robotmi:** verejné API posiela adresu zakódovanú a čitateľnú ju zloží až prehliadač. Je to ochrana pred jednoduchými robotmi, ktoré zbierajú adresy, nie pred cieleným útokom.
 - Každá zmena (vrátane fotky a jej odstránenia) sa zapisuje do auditu. Ukážkové kontakty (bez fotiek) sa vytvoria pri `SEED_DEMO`.
+- **Oddelenia a úseky** spravuje admin v tej istej záložke (*Kontakty a oddelenia*): názov, popis, čo oddelenie vybavuje, miesto, spoločný telefón a e-mail, ikona, poradie. Predvolené oddelenia podľa obecruskov.sk/kontakt: Vedenie obce, Matrika a evidencia obyvateľov, Stavebný úrad a územný rozvoj, Správa daní a majetku, Sociálna starostlivosť, Školská jedáleň, Prevádzka a údržba obce.
+  - *Záložka v sekcii Úrad*: oddelenie sa zobrazí aj na úvodnej stránke a pri objednávaní termínu (predvolene iba Matrika, Stavebný úrad a Správa daní a majetku). Ostatné sú iba na stránke Kontakty.
+  - *Zobraziť na webe*: skryté oddelenie ani jeho kontakty nie sú verejné.
+  - **Zmazať sa dá iba nepoužívané oddelenie** (bez kontaktov, zamestnancov a služieb); používané sa dá skryť. Adresa oddelenia (napr. `/#matrika`) sa pri premenovaní nemení.
+  - Predvolené oddelenia sa vytvoria iba do prázdnej databázy, zmazané oddelenie sa pri reštarte nevráti.
 
 ## Oddelenia a objednávanie (v štýle Reservio)
 

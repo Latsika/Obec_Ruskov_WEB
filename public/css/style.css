@@ -645,3 +645,6 @@ ol.steps { padding-left: 1.2rem; } ol.steps li { margin-bottom: .3rem; }
 .dept-contacts .contact-card { padding: .7rem; border: 0; background: var(--bg-2); }
 .dept-contacts .contact-photo, .dept-contacts .avatar.xl { width: 48px; height: 48px; font-size: 1rem; }
 .admin-photo { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+.dept-info { color: var(--ink-2); margin: .2rem 0 0; }
+.dept-info a { display: inline-flex; gap: .3rem; align-items: center; }
+.dept-info svg { width: 14px; height: 14px; }
