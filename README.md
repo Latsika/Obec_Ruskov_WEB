@@ -79,6 +79,8 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Zastupiteľstvo (starosta, poslanci) | http://localhost:3000/zastupitelstvo |
 | Ochrana osobných údajov | http://localhost:3000/ochrana-udajov |
 | Poslať mail všetkým kontám s odberom (posiela zamestnanec, redaktor, starosta, admin) | http://localhost:3000/admin#mail |
+| Kontakty na zamestnancov úradu | http://localhost:3000/kontakty |
+| Kontakty: správa (iba admin) | http://localhost:3000/admin#contacts |
 | Odpady: súčty za obec a môj odpad | http://localhost:3000/odpady |
 | Odpady: nahratie CSV | http://localhost:3000/admin#waste |
 | Nádoby a poplatky: majitelia nádob, ceny, zaplatené sumy | http://localhost:3000/admin#bins |
@@ -125,6 +127,7 @@ lib/waste.js         odpady: čítanie CSV, spoločný import (CSV aj API firmy)
 lib/waste-fees.js    poplatky za odpad: ceny na rok, zaplatené sumy, dočasný výpočet (computeFee)
 lib/waste-owners.js  platitelia (majitelia nádob): občan, podnikateľ – FO, firma – PO, IČO, menovci st./ml., spárovanie s kontami,
                      párovacie kódy, návrhy spárovania, import platiteľov z CSV
+lib/contacts.js      kontakty na zamestnancov s fotkou (súhlas so zverejnením, odstránenie skrytých údajov z fotky)
 lib/profile.js       údaje konta občana (typ, meno, adresa v obci, firemné údaje) pri registrácii a v Konte
 public/files/        vzory CSV pre odpady (váženia) a platiteľov
 scripts/restore.js   obnova zo zálohy
@@ -196,6 +199,15 @@ Rolu nastavuje admin v časti *Používatelia a role*. Zmena roly alebo zablokov
 - Zamestnanec bez oddelenia nemôže vytvárať služby.
 - **Odobratie oddelenia** nezruší existujúce rezervácie. Zamestnanec sa odoberie zo služieb toho oddelenia (nové termíny mu nepribudnú) a admin dostane zoznam jeho budúcich termínov, ktoré treba presunúť na kolegu.
 - Každá zmena priradenia sa zapíše do auditu.
+
+## Kontakty na zamestnancov (`/kontakty`)
+- Stránka **Kontakty** zobrazí zamestnancov podľa oddelení: fotka (alebo iniciály), meno s titulom, pozícia, služobný telefón, mobil a e-mail. Kontakt vo viacerých oddeleniach je v každom z nich, kontakt bez oddelenia je v časti *Vedenie obce a ďalšie kontakty*. Odkaz *Kontakt* v menu vedie sem, úradné hodiny a adresa ostávajú v pätičke.
+- Kontakty oddelenia sú aj pri oddelení v sekcii *Úrad* na úvodnej stránke.
+- **Spravuje iba admin** (*Administrácia → Kontakty*): pridanie, úprava, poradie, skrytie a zmazanie. Kontakty sú **samostatné záznamy, nezávislé od prihlasovacích kont** (kontakt môže mať aj človek bez konta).
+- **Fotka iba so súhlasom zamestnanca:** nahrať ju možno len po zaškrtnutí súhlasu; uloží sa, kedy a kto súhlas zaznamenal. Pri odvolaní súhlasu admin fotku odstráni a súbor sa zmaže zo servera.
+- Fotka sa v prehliadači zmenší na štvorec 400 × 400 (JPEG). Server prijme iba JPG alebo PNG do 2 MB, overí obsah a odstráni skryté údaje (EXIF vrátane GPS, komentáre, textové údaje PNG). Fotky sú v `data/uploads/contacts` a sú súčasťou záloh; pri vydaní sa kontroluje odtlačok SHA-256.
+- **E-maily sú skryté pred robotmi:** verejné API posiela adresu zakódovanú a čitateľnú ju zloží až prehliadač. Je to ochrana pred jednoduchými robotmi, ktoré zbierajú adresy, nie pred cieleným útokom.
+- Každá zmena (vrátane fotky a jej odstránenia) sa zapisuje do auditu. Ukážkové kontakty (bez fotiek) sa vytvoria pri `SEED_DEMO`.
 
 ## Oddelenia a objednávanie (v štýle Reservio)
 
@@ -462,7 +474,7 @@ Firma pri vývoze váži nádoby. Obec zverejňuje súčty a občan vidí váže
 - [ ] `.env`: `NODE_ENV=production`, `PUBLIC_ORIGIN=https://…`, `SEED_DEMO=0`, `BACKUP_MIRROR_DIR`, `BACKUP_ENCRYPTION_KEY` (kľúč uložiť aj mimo servera).
 - [ ] Spúšťať ako systemd služba pod neprivilegovaným používateľom, `data/` s právami 700.
 - [ ] Tretia kópia záloh mimo budovy (napr. `rclone sync` do EÚ cloudu s nemennými objektmi).
-- [ ] Doplniť kontakty v admine, GDPR text a vyhlásenie o prístupnosti.
+- [ ] Doplniť skutočné kontakty na zamestnancov (Administrácia → Kontakty, fotky so súhlasom), GDPR text a vyhlásenie o prístupnosti.
 - [ ] E-mailové potvrdenia a SMS pre telefonicky objednaných (SMS brána).
 - [ ] `VAPID_SUBJECT=mailto:podatelna@…` (kontakt pre push služby).
 - [ ] Penetračný test pred spustením. Prihlásenie cez eID (slovensko.sk) pre e-podania.

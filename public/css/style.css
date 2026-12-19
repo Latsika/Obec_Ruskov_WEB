@@ -631,3 +631,17 @@ ol.steps { padding-left: 1.2rem; } ol.steps li { margin-bottom: .3rem; }
   body.printing-letter > .print-letter { display: block !important; color: #000; font-size: 12pt; padding: 1cm; }
   .print-letter .pair-code { font: 700 22pt/1.2 ui-monospace, monospace; letter-spacing: .12em; border: 2px solid #000; padding: .3cm .5cm; display: inline-block; margin: .4cm 0; }
 }
+
+/* Kontakty na zamestnancov */
+.contact-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; margin-top: .8rem; }
+.contact-card { display: flex; gap: .9rem; align-items: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; }
+.contact-card h3 { font-size: 1rem; margin: 0 0 .15rem; }
+.contact-card p { margin: .1rem 0; font-size: .9rem; overflow-wrap: anywhere; }
+.contact-card a { display: inline-flex; gap: .35rem; align-items: center; }
+.contact-card a svg { width: 15px; height: 15px; flex: none; }
+.contact-photo { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; flex: none; background: var(--bg-2); }
+.avatar.xl { width: 72px; height: 72px; font-size: 1.3rem; }
+.dept-contacts { display: grid; gap: .5rem; margin: .8rem 0 1rem; }
+.dept-contacts .contact-card { padding: .7rem; border: 0; background: var(--bg-2); }
+.dept-contacts .contact-photo, .dept-contacts .avatar.xl { width: 48px; height: 48px; font-size: 1rem; }
+.admin-photo { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }

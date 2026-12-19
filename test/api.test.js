@@ -31,8 +31,8 @@ function client() {
     req.on('error', reject); req.end(data);
   });
   // surové telo (napr. CSV súbor)
-  const upload = async (url, text) => {
-    const r = await fetch(B + url, { method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'text/csv' }, body: text });
+  const upload = async (url, text, method = 'POST') => {
+    const r = await fetch(B + url, { method, headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'text/csv' }, body: text });
     return { status: r.status, data: await r.json().catch(() => null) };
   };
   return { call, postWithHost, upload, async refresh() { const r = await call('GET', '/api/me'); csrf = r.data.csrf; return r.data; } };
@@ -194,6 +194,56 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   const after = (await adm.call('GET', '/api/admin/users')).data.users;
   assert.deepStrictEqual(after.find((u) => u.email === 'referentka@test.sk').departments, [{ department_id: stavebny, title: 'referentka' }]);
   assert.deepStrictEqual(after.find((u) => u.email === 'poslanec2@test.sk').departments, []);
+  // 9b) Kontakty na zamestnancov: spravuje iba admin, fotka iba so súhlasom a bez skrytých údajov, e-mail zakódovaný
+  const pub = (await anon.call('GET', '/api/contacts')).data;
+  assert.ok(pub.contacts.length >= 4 && pub.departments.length >= 3, 'ukážkové kontakty a oddelenia');
+  const jana = pub.contacts.find((c) => c.first_name === 'Jana');
+  assert.strictEqual(jana.email, undefined, 'verejný zoznam neposiela e-mail ako text');
+  assert.strictEqual(Buffer.from(jana.email_enc, 'base64').toString('utf8').split('').reverse().join(''), 'matrika@ruskov.local');
+  assert.strictEqual(pub.contacts.find((c) => c.first_name === 'Tomáš').departments.length, 2, 'kontakt vo viacerých oddeleniach');
+  assert.strictEqual((await matrikarka.call('GET', '/api/admin/contacts')).status, 403, 'zamestnanec kontakty nespravuje');
+  assert.strictEqual((await matrikarka.call('POST', '/api/admin/contacts', { first_name: 'X', last_name: 'Y', position: 'Z' })).status, 403);
+  const newContact = (body) => adm.call('POST', '/api/admin/contacts', body);
+  assert.strictEqual((await newContact({ first_name: 'Eva', position: 'kontrolórka' })).status, 400, 'chýba priezvisko');
+  assert.strictEqual((await newContact({ first_name: 'Eva', last_name: 'Test', position: 'kontrolórka', phone: 'volaj mi' })).status, 400, 'neplatný telefón');
+  assert.strictEqual((await newContact({ first_name: 'Eva', last_name: 'Test', position: 'kontrolórka', email: 'nie-je-email' })).status, 400, 'neplatný e-mail');
+  assert.strictEqual((await newContact({ first_name: 'Eva', last_name: 'Test', position: 'kontrolórka', department_ids: [9999] })).status, 400, 'neexistujúce oddelenie');
+  const eva = await newContact({ degree: 'Mgr.', first_name: 'Eva', last_name: 'Test', position: 'hlavná kontrolórka', phone: '+421 55 123 45 67', email: 'Kontrolor@Ruskov.local', visible: false });
+  assert.strictEqual(eva.status, 201, JSON.stringify(eva.data));
+  const evaId = eva.data.contact.id;
+  assert.strictEqual(eva.data.contact.email, 'kontrolor@ruskov.local', 'admin vidí e-mail, uložený malými písmenami');
+  assert.ok(!(await anon.call('GET', '/api/contacts')).data.contacts.some((c) => c.id === evaId), 'skrytý kontakt nie je verejný');
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.from([0xff, 0xe0, 0x00, 0x07]), Buffer.from('JFIF\0'),
+    Buffer.from([0xff, 0xe1, 0x00, 0x11]), Buffer.from('Exif\0\0GPS48.70N'), Buffer.from([0xff, 0xfe, 0x00, 0x08]), Buffer.from('autor!'),
+    Buffer.from([0xff, 0xda, 0x00, 0x02, 0x11, 0x22, 0x33, 0xff, 0xd9])]);
+  assert.strictEqual((await adm.upload(`/api/admin/contacts/${evaId}/photo`, jpeg, 'PUT')).status, 400, 'bez súhlasu sa fotka neuloží');
+  assert.strictEqual((await adm.upload(`/api/admin/contacts/${evaId}/photo?consent=1`, Buffer.from('nie je obrázok'), 'PUT')).status, 400, 'iba JPG alebo PNG');
+  assert.strictEqual((await matrikarka.upload(`/api/admin/contacts/${evaId}/photo?consent=1`, jpeg, 'PUT')).status, 403);
+  const up = await adm.upload(`/api/admin/contacts/${evaId}/photo?consent=1`, jpeg, 'PUT');
+  assert.strictEqual(up.status, 200, JSON.stringify(up.data));
+  assert.ok(up.data.contact.photo && up.data.contact.photo_consent_at && up.data.contact.photo_consent_by_name, 'zaznamenaný súhlas (kedy a kto)');
+  assert.strictEqual((await fetch(B + up.data.contact.photo)).status, 404, 'fotka skrytého kontaktu nie je verejná');
+  assert.strictEqual((await adm.call('PUT', `/api/admin/contacts/${evaId}`, { first_name: 'Eva', last_name: 'Test', position: 'hlavná kontrolórka', visible: true })).status, 200);
+  const photoRes = await fetch(B + up.data.contact.photo);
+  const stored = Buffer.from(await photoRes.arrayBuffer());
+  assert.strictEqual(photoRes.headers.get('content-type'), 'image/jpeg');
+  assert.ok(stored.includes(Buffer.from('JFIF')) && !stored.includes(Buffer.from('Exif')) && !stored.includes(Buffer.from('GPS')) && !stored.includes(Buffer.from('autor')), 'skryté údaje sú odstránené');
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.from([0, 0, 0, 13]), Buffer.from('IHDR'), Buffer.alloc(13), Buffer.alloc(4),
+    Buffer.from([0, 0, 0, 11]), Buffer.from('tEXtAuthor\0Jano'), Buffer.alloc(4), Buffer.from([0, 0, 0, 0]), Buffer.from('IEND'), Buffer.alloc(4)]);
+  const upPng = await adm.upload(`/api/admin/contacts/${evaId}/photo?consent=1`, png, 'PUT');
+  assert.strictEqual(upPng.status, 200, JSON.stringify(upPng.data));
+  const pngStored = Buffer.from(await (await fetch(B + upPng.data.contact.photo)).arrayBuffer());
+  assert.ok(pngStored.includes(Buffer.from('IHDR')) && !pngStored.includes(Buffer.from('Jano')), 'PNG bez textových údajov');
+  assert.strictEqual((await fetch(B + up.data.contact.photo.replace(/\?.*/, ''))).status, 200, 'stará fotka je nahradená novou');
+  const publicEva = (await anon.call('GET', '/api/contacts')).data.contacts.find((c) => c.id === evaId);
+  assert.ok(publicEva.photo && publicEva.departments.length === 0, 'kontakt bez oddelenia je verejný s fotkou');
+  assert.strictEqual((await adm.call('DELETE', `/api/admin/contacts/${evaId}/photo`)).status, 200, 'odvolanie súhlasu');
+  assert.strictEqual((await fetch(B + upPng.data.contact.photo)).status, 404, 'fotka je odstránená');
+  assert.strictEqual((await adm.call('DELETE', `/api/admin/contacts/${evaId}/photo`)).status, 404);
+  assert.strictEqual((await adm.call('DELETE', `/api/admin/contacts/${evaId}`)).status, 200);
+  assert.ok(!(await anon.call('GET', '/api/contacts')).data.contacts.some((c) => c.id === evaId), 'kontakt je zmazaný');
+  assert.strictEqual((await fetch(B + '/kontakty')).status, 200, 'stránka Kontakty');
   // 10) Poslať mail: odosielateľ vidí iba mená, každý adresát dostane e-mail s odkazom na odhlásenie a kópiu v konte
   const citId = (await cit.refresh()).user.id;
   assert.strictEqual((await cit.call('GET', '/api/mail/meta')).status, 403, 'občan neposiela hromadné e-maily');
@@ -436,5 +486,5 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   const demoFee = (await demoCit.call('GET', '/api/waste/my-fee')).data.owners[0];
   assert.ok(demoFee.pricesSet && demoFee.lines.length === 2 && demoFee.paid_cents === 9000, 'ukážkový občan: 2 nádoby, ceny aj platba');
   assert.strictEqual(demoFee.address, 'Ruskov 42, Hlavná', 'ukážkový majiteľ má adresu');
-  console.log('✓ API: odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob, podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a paušál, párovací kód (domácnosť, prevádzky s rovnakým IČO, upozornenie, odpojenie občanom, obmedzenie pokusov), registrácia s typom, adresou a kódom, Moje údaje, návrhy spárovania, import platiteľov z CSV, menovci st./ml., spárovanie a odpojenie kont, priradenie nádob, výmena čipu, veľkosti, ceny, preplatok a nedoplatok), odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
+  console.log('✓ API: kontakty na zamestnancov (iba admin, fotka so súhlasom bez skrytých údajov, zakódovaný e-mail), odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob, podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a paušál, párovací kód (domácnosť, prevádzky s rovnakým IČO, upozornenie, odpojenie občanom, obmedzenie pokusov), registrácia s typom, adresou a kódom, Moje údaje, návrhy spárovania, import platiteľov z CSV, menovci st./ml., spárovanie a odpojenie kont, priradenie nádob, výmena čipu, veľkosti, ceny, preplatok a nedoplatok), odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
 })().catch((e) => { console.error('✗', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

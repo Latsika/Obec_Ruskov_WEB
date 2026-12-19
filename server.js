@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const cfg = require('./lib/config');
-const { db, audit, getSettings, seedDemo, seedBookingDemo, seedWasteDemo, seedWasteFeesDemo, seedWasteChipsDemo } = require('./lib/db');
+const { db, audit, getSettings, seedDemo, seedBookingDemo, seedWasteDemo, seedWasteFeesDemo, seedWasteChipsDemo, seedContactsDemo } = require('./lib/db');
 const sec = require('./lib/security');
 const backup = require('./lib/backup');
 const { nowLocal, hhmm } = require('./lib/time');
@@ -641,13 +641,16 @@ require('./lib/waste')({ route, need, json, HttpError, readJson, readBody, db, a
 const { feeFor } = require('./lib/waste-fees')({ route, need, json, HttpError, readJson, db, audit });
 const wasteOwners = require('./lib/waste-owners')({ route, need, json, HttpError, readJson, readBody, db, audit, feeFor, sec, clientIp, notify: queue.notify });
 
+// ---- kontakty na zamestnancov s fotkou (spravuje admin)
+require('./lib/contacts')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg });
+
 // ---- podnety občanov (aj bez prihlásenia) → priestor Zastupiteľstvo
 require('./lib/podnety')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, ledger, notify: queue.notify, clientIp });
 
 // ---------------------------------------------------------------- statické súbory
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8' };
-const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html', '/odpady': 'odpady.html' };
+const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html', '/odpady': 'odpady.html', '/kontakty': 'kontakty.html' };
 function serveStatic(req, res, pathname) {
   const rel = PAGES[pathname] || pathname.slice(1);
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
@@ -711,6 +714,7 @@ async function bootstrap() {
     if (seedWasteFeesDemo()) console.log('  Ukážkové ceny za odpad, veľkosti nádob a zaplatené preddavky sú doplnené.\n');
     const chips = seedWasteChipsDemo();
     if (chips) console.log(`  Ukážkové čísla čipov doplnené k ${chips} nádobám.\n`);
+    if (seedContactsDemo()) console.log('  Ukážkové kontakty na zamestnancov sú doplnené (bez fotiek).\n');
   }
   if (!db.prepare("SELECT 1 FROM users WHERE role = 'admin'").get()) {
     const email = process.env.ADMIN_EMAIL || 'admin@ruskov.local';

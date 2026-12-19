@@ -76,6 +76,22 @@ const BookingDraft = {
 const homeFor = (u) => (session.restricted ? '/zabezpecenie' : ['mayor', 'deputy'].includes(u.role) ? '/zastupitelstvo' : u.role === 'citizen' ? '/ucet' : '/admin');
 const initials = (n) => String(n).replace(/\(.*?\)|Ing\.|Mgr\.|Bc\.|JUDr\.|PhDr\./g, '').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 const avatar = (p, cls = '') => `<span class="avatar av-${p.id % 6} ${cls}" aria-hidden="true">${h(initials(p.name))}</span>`;
+// ---------- Kontakty na zamestnancov ----------
+// E-mail príde z API zakódovaný (ochrana pred robotmi, ktoré zbierajú adresy); človek ho uvidí normálne.
+function decodeEmail(enc) {
+  if (!enc) return '';
+  try { return [...new TextDecoder().decode(Uint8Array.from(atob(enc), (ch) => ch.charCodeAt(0)))].reverse().join(''); } catch { return ''; }
+}
+const contactName = (c) => [c.degree, c.first_name, c.last_name].filter(Boolean).join(' ');
+const telHref = (n) => 'tel:' + String(n).replace(/[^+0-9]/g, '');
+function contactCard(c) {
+  const name = contactName(c); const email = decodeEmail(c.email_enc);
+  const photo = c.photo ? `<img class="contact-photo" src="${h(c.photo)}" alt="" width="72" height="72" loading="lazy">` : avatar({ id: c.id, name: c.first_name + ' ' + c.last_name }, 'xl');
+  return `<article class="contact-card">${photo}<div><h3>${h(name)}</h3><p class="muted">${h(c.position)}</p>
+    ${c.phone ? `<p><a href="${h(telHref(c.phone))}">${I.phone}${h(c.phone)}</a></p>` : ''}
+    ${c.mobile ? `<p><a href="${h(telHref(c.mobile))}">${I.phone}${h(c.mobile)} <span class="muted small">(mobil)</span></a></p>` : ''}
+    ${email ? `<p><a href="mailto:${h(email)}">${h(email)}</a></p>` : ''}</div></article>`;
+}
 const DAYS_SHORT = ['', 'Po', 'Ut', 'St', 'Št', 'Pi', 'So', 'Ne'];
 const wdOf = (date) => { const w = new Date(date + 'T12:00:00Z').getUTCDay(); return w === 0 ? 7 : w; };
 const fmtDay = (date, opts = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(date + 'T12:00:00Z').toLocaleDateString('sk-SK', { ...opts, timeZone: 'UTC' });
@@ -117,7 +133,7 @@ function applyTheme(t) { document.documentElement.dataset.theme = t; try { local
 (() => { let t; try { t = localStorage.getItem('theme'); } catch {} applyTheme(t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')); })();
 
 // ---------- Hlavička a pätička ----------
-const NAV = [['/#sluzby', 'Služby'], ['/#oddelenia', 'Úrad'], ['/#dokumenty', 'Úradná tabuľa'], ['/#transparentnost', 'Transparentnosť'], ['/#kamery', 'Kamery'], ['/odpady', 'Odpady'], ['/podnet', 'Podnet'], ['/#kontakt', 'Kontakt']];
+const NAV = [['/#sluzby', 'Služby'], ['/#oddelenia', 'Úrad'], ['/#dokumenty', 'Úradná tabuľa'], ['/#transparentnost', 'Transparentnosť'], ['/#kamery', 'Kamery'], ['/odpady', 'Odpady'], ['/podnet', 'Podnet'], ['/kontakty', 'Kontakt']];
 function renderHeader() {
   const el = $('#site-header'); if (!el) return;
   const u = session.user;
@@ -207,7 +223,7 @@ async function renderFooter() {
     <div><a class="brand" href="/">${CREST}<div><b>${h(s.municipality || 'Obec Ruskov')}</b><span>Obecný úrad</span></div></a>
       <p class="small footer-addr">${h(s.address || '')}<br>Tel.: ${h(s.phone || '')}<br>E-mail: ${h(s.email || '')}<br>IČO: ${h(s.ico || '')}</p></div>
     <div><h4>Úradné hodiny</h4><div class="hours">${Object.entries(days).map(([d, n]) => `<span class="${+d === today ? 'today' : ''}">${n}</span><span class="${+d === today ? 'today' : ''}">${h(s.office_hours?.[d] || '')}</span>`).join('')}</div></div>
-    <div><h4>Obec</h4><ul><li><a href="/#dokumenty">Úradná tabuľa</a></li><li><a href="/#transparentnost">Zmluvy a faktúry</a></li><li><a href="/#aktuality">Aktuality</a></li><li><a href="/#kamery">Kamery</a></li><li><a href="/podnet">Podať podnet</a></li></ul></div>
+    <div><h4>Obec</h4><ul><li><a href="/kontakty">Kontakty na zamestnancov</a></li><li><a href="/#dokumenty">Úradná tabuľa</a></li><li><a href="/#transparentnost">Zmluvy a faktúry</a></li><li><a href="/#aktuality">Aktuality</a></li><li><a href="/#kamery">Kamery</a></li><li><a href="/podnet">Podať podnet</a></li></ul></div>
     <div><h4>Právne</h4><ul><li><a href="/ochrana-udajov">Ochrana osobných údajov</a></li><li><a href="/ochrana-udajov#cookies">Cookies</a></li><li><a href="/ochrana-udajov#pristupnost">Vyhlásenie o prístupnosti</a></li><li><a href="/ochrana-udajov#kamery">Kamerový systém</a></li></ul></div>
   </div><div class="footer-bottom"><span>© ${new Date().getFullYear()} ${h(s.municipality || 'Obec Ruskov')}</span><span><button class="btn btn-ghost btn-sm install-btn" data-install hidden>Nainštalovať ako aplikáciu</button> Bez reklamných a analytických cookies · Údaje uložené v EÚ</span></div></div>`;
   if (installEvt) $$('[data-install]').forEach((b) => { b.hidden = false; });
@@ -225,7 +241,7 @@ function cookieNotice() {
 // ---------- Paleta príkazov (Ctrl+K) ----------
 const PALETTE_STATIC = [
   ['Úradná tabuľa', '/#dokumenty', 'Sekcia'], ['Zmluvy, faktúry, objednávky', '/#transparentnost', 'Sekcia'], ['Tlačivá na stiahnutie', '/#dokumenty', 'Sekcia'],
-  ['Kamery v obci', '/#kamery', 'Sekcia'], ['Sčítanie dopravy', '/#doprava', 'Sekcia'], ['Kontakt a úradné hodiny', '/#kontakt', 'Sekcia'],
+  ['Kamery v obci', '/#kamery', 'Sekcia'], ['Sčítanie dopravy', '/#doprava', 'Sekcia'], ['Kontakty na zamestnancov úradu', '/kontakty', 'Sekcia'], ['Úradné hodiny a adresa úradu', '/#kontakt', 'Sekcia'],
   ['Objednať sa na úrad', '/objednat', 'Služba'], ['Podať podnet (aj anonymne)', '/podnet', 'Služba'], ['Odpady – koľko sa vyzbieralo, môj odpad', '/odpady', 'Služba'], ['Sledovať podnet', '/podnet', 'Služba'], ['Matrika', '/#matrika', 'Oddelenie'], ['Stavebný úrad', '/#stavebny-urad', 'Oddelenie'], ['Správa daní a majetku', '/#dane-majetok', 'Oddelenie'], ['Prihlásenie / registrácia', '/prihlasenie', 'Účet'], ['Môj účet a moje údaje', '/ucet', 'Účet'], ['Ochrana osobných údajov', '/ochrana-udajov', 'GDPR'],
 ];
 function initPalette() {

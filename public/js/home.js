@@ -159,7 +159,12 @@ async function loadNews() {
 // ---------- Oddelenia úradu ----------
 async function loadDepartments() {
   const { departments } = await api('/api/departments');
+  const contacts = await api('/api/contacts').then((r) => r.contacts).catch(() => []); // kontakty sú doplnok – ich chyba nezablokuje oddelenia
   const tabs = $('#dept-tabs'); const panel = $('#dept-panel');
+  const contactsOf = (d) => {
+    const list = contacts.filter((c) => c.departments.some((x) => x.id === d.id));
+    return list.length ? `<h4 class="kicker">Kontakty</h4><div class="dept-contacts">${list.map((c) => contactCard(c)).join('')}</div><p class="small"><a href="/kontakty">Všetky kontakty na úrad →</a></p>` : '';
+  };
   const show = (slug, scroll = false) => {
     const d = departments.find((x) => x.slug === slug) || departments[0];
     $$('.dept-tab', tabs).forEach((t) => t.setAttribute('aria-selected', t.dataset.slug === d.slug));
@@ -167,7 +172,8 @@ async function loadDepartments() {
     panel.innerHTML = `<div class="dept-panel">
       <div class="panel"><h3>${h(d.name)}</h3><p class="muted">${h(d.description)}</p>
         <ul class="agenda">${d.agenda.map((a) => `<li>${I.check}<span>${h(a)}</span></li>`).join('')}</ul>
-        <h4 class="kicker">Kto vás obslúži</h4>
+        ${contactsOf(d)}
+        <h4 class="kicker">Kto vás obslúži (objednanie termínu)</h4>
         <div class="people">${d.staff.map((p) => `<a class="person" href="/objednat?employee=${p.id}">${avatar(p)}<span><strong>${h(p.name)}</strong><small>${h(p.title || '')}</small></span></a>`).join('') || '<span class="muted small">Zatiaľ bez priradených zamestnancov.</span>'}</div>
         ${d.doc_category ? `<p class="small"><a href="#dokumenty" data-cat-link="${h(d.doc_category)}">Súvisiace dokumenty a tlačivá →</a></p>` : ''}
       </div>
