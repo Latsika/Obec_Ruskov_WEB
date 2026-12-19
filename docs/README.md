@@ -7,6 +7,6 @@
 
 Živá verzia dokumentu (komentáre, úpravy): https://claude.ai/artifact/KKxsnZ3iAwiQzz1xgeYt6W
 
-Stav k 7. 12. 2026. Obsahuje: architektúru, štyri fázy digitalizácie (Základ, E-služby, Bezpečná obec, Smart obec),
+Stav k 19. 12. 2026. Obsahuje: architektúru, štyri fázy digitalizácie (Základ, E-služby, Bezpečná obec, Smart obec),
 bezpečnosť a legislatívu, infraštruktúru a zálohovanie, roadmapu, riziká, otvorené otázky a body na dorobenie
-(napr. viac oddelení na jedného používateľa).
+(napr. kontakty na zamestnancov s fotkou, vlastný e-mailový klient na webe obce).
