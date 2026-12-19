@@ -1,12 +1,12 @@
 'use strict';
-// Záložka „Poslať mail“: e-mail registrovaným občanom. Odosielateľ vidí iba mená a počty, nikdy e-mailové adresy.
+// Záložka „Poslať mail“: e-mail všetkým kontám s odberom (občania, zamestnanci, poslanci, starosta, admin). Odosielateľ vidí iba mená a počty, nikdy e-mailové adresy.
 const MAIL = { filter: { q: '', service: '', from: '', to: '' }, total: 0, people: [], limit: 200, excluded: new Set(), timer: null };
 
 VIEWS.mail = async function () {
   const meta = await api('/api/mail/meta');
   MAIL.excluded = new Set();
-  main().innerHTML = `<h1>Poslať mail občanom</h1>
-    <p class="muted">E-mail dostanú registrovaní občania s overenou adresou, ktorí si odber informácií z úradu nevypli. Každý dostane samostatnú správu s odkazom na odhlásenie a kópiu uvidí aj v konte. E-mailové adresy občanov sa vám nezobrazia.</p>
+  main().innerHTML = `<h1>Poslať mail</h1>
+    <p class="muted">E-mail dostanú všetci s kontom a overenou adresou, ktorí si odber informácií z úradu nevypli – občania, zamestnanci, poslanci aj starosta. Môžete si ho poslať aj sami sebe. Každý dostane samostatnú správu s odkazom na odhlásenie a kópiu uvidí aj v konte. E-mailové adresy adresátov sa vám nezobrazia.</p>
     <section class="panel stack block-sm">
       <h3>1. Adresáti</h3>
       <div class="form-grid">
@@ -45,7 +45,7 @@ VIEWS.mail = async function () {
   function renderPeople() {
     $('#ml-people').innerHTML = MAIL.people.length
       ? MAIL.people.map((p) => `<label class="check"><input type="checkbox" data-person="${p.id}" ${MAIL.excluded.has(p.id) ? '' : 'checked'}> ${h(p.name)}</label>`).join('')
-      : '<div class="empty">Filtru nezodpovedá žiadny občan s odberom.</div>';
+      : '<div class="empty">Filtru nezodpovedá nikto s odberom.</div>';
     const over = MAIL.total > MAIL.people.length;
     $('#ml-limit').hidden = !over;
     $('#ml-limit').textContent = over ? `Zobrazených je prvých ${MAIL.people.length} z ${MAIL.total}. Ak nikoho neodznačíte, správa pôjde všetkým ${MAIL.total}. Ak niekoho odznačíte, pôjde iba označeným v tomto zozname.` : '';
@@ -91,7 +91,7 @@ VIEWS.mail = async function () {
     const { campaigns } = await api('/api/mail/meta');
     $('#ml-history').innerHTML = campaigns.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Dátum</th><th>Predmet</th><th>Odosielateľ</th><th>Adresáti</th><th>Odoslané</th><th>Neodoslané</th><th>Čaká</th></tr></thead><tbody>
       ${campaigns.map((c) => `<tr><td>${h(new Date(c.created_at.replace(' ', 'T') + 'Z').toLocaleString('sk-SK'))}</td><td>${h(c.subject)}</td><td>${h(c.sender_name)}</td><td>${c.recipients}</td><td class="ok">${c.sent}</td><td class="${c.failed ? 'bad' : ''}">${c.failed}</td><td>${c.waiting}</td></tr>`).join('')}
-      </tbody></table></div><p class="hint">„Odoslané“ znamená, že e-mail prijal poštový server. Či ho občan otvoril, sa zistiť nedá.</p>` : '<div class="empty">Zatiaľ ste neposlali žiadnu správu.</div>';
+      </tbody></table></div><p class="hint">„Odoslané“ znamená, že e-mail prijal poštový server. Či ho adresát otvoril, sa zistiť nedá.</p>` : '<div class="empty">Zatiaľ ste neposlali žiadnu správu.</div>';
   }
 
   await Promise.all([loadRecipients(), loadHistory()]);

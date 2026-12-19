@@ -204,6 +204,11 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   const msg = { subject: 'Odstávka vody v piatok', body: 'Vážení občania,\nv piatok nepôjde voda.' };
   assert.strictEqual((await matrikarka.call('POST', '/api/mail/send', { ...msg, subject: '', user_ids: [citId] })).status, 400);
   assert.strictEqual((await matrikarka.call('POST', '/api/mail/test', msg)).status, 200);
+  // adresátom je každé konto s odberom bez ohľadu na funkciu – aj zamestnanec sám sebe
+  const self = (await matrikarka.call('GET', '/api/mail/recipients?q=Nov%C3%A1kov%C3%A1')).data.people;
+  assert.strictEqual(self.length, 1, 'matrikárka je vo výbere adresátov');
+  assert.strictEqual((await matrikarka.call('POST', '/api/mail/send', { ...msg, user_ids: [self[0].id] })).data.recipients, 1, 'zamestnanec si pošle správu sám');
+  assert.ok((await waitForMail('matrika@ruskov.local', 3)).some((m) => m.subject === msg.subject), 'e-mail prišiel zamestnankyni');
   assert.match((await waitForMail('matrika@ruskov.local', 2))[1].subject, /^\[SKÚŠKA\] Odstávka vody/);
   const sent = await matrikarka.call('POST', '/api/mail/send', { ...msg, user_ids: [citId, 999999] });
   assert.strictEqual(sent.status, 201, JSON.stringify(sent.data)); assert.strictEqual(sent.data.recipients, 1, 'neexistujúce konto sa vynechá');

@@ -78,7 +78,7 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Administrácia a pracovisko zamestnanca | http://localhost:3000/admin |
 | Zastupiteľstvo (starosta, poslanci) | http://localhost:3000/zastupitelstvo |
 | Ochrana osobných údajov | http://localhost:3000/ochrana-udajov |
-| Poslať mail občanom (zamestnanec, redaktor, starosta, admin) | http://localhost:3000/admin#mail |
+| Poslať mail všetkým kontám s odberom (posiela zamestnanec, redaktor, starosta, admin) | http://localhost:3000/admin#mail |
 | Odpady: súčty za obec a môj odpad | http://localhost:3000/odpady |
 | Odpady: nahratie CSV | http://localhost:3000/admin#waste |
 | Nádoby a poplatky: majitelia nádob, ceny, zaplatené sumy | http://localhost:3000/admin#bins |
@@ -120,7 +120,7 @@ lib/db.js            SQLite schéma, migrácie, ukážkové dáta
 lib/security.js      heslá (scrypt), rate-limit, bezpečnostné hlavičky, validácia
 lib/backup.js        zálohy 3-2-1, manifest SHA-256, šifrovanie, rotácia GFS
 lib/mailer.js        odosielanie e-mailov: vlastný SMTP klient, fronta, outbox na localhoste
-lib/campaigns.js     Poslať mail občanom, odber a odhlásenie z odberu
+lib/campaigns.js     Poslať mail (všetky kontá s odberom), odber a odhlásenie z odberu
 lib/waste.js         odpady: čítanie CSV, spoločný import (CSV aj API firmy), súčty a môj odpad
 lib/waste-fees.js    poplatky za odpad: ceny na rok, zaplatené sumy, dočasný výpočet (computeFee)
 lib/waste-owners.js  platitelia (majitelia nádob): občan, podnikateľ – FO, firma – PO, IČO, menovci st./ml., spárovanie s kontami,
@@ -135,7 +135,7 @@ data/                databáza, dokumenty, zálohy, outbox e-mailov (NEcommitova
 
 ## E-maily
 
-Web posiela e-maily cez vlastného SMTP klienta, bez externej knižnice. Dnes ich posiela overenie e-mailovej adresy pri registrácii a funkcia Poslať mail občanom (pozri nižšie).
+Web posiela e-maily cez vlastného SMTP klienta, bez externej knižnice. Dnes ich posiela overenie e-mailovej adresy pri registrácii a funkcia Poslať mail (pozri nižšie).
 
 **Na localhoste (bez `SMTP_HOST`)** sa e-maily nikam neposielajú. Každý sa uloží ako súbor `.eml` do priečinka `data/outbox/` a terminál vypíše jeho cestu. Súbor otvoríte dvojklikom v Outlooku alebo v inom poštovom programe.
 
@@ -162,17 +162,17 @@ Web posiela e-maily cez vlastného SMTP klienta, bez externej knižnice. Dnes ic
 
 Overenie pri zmene e-mailu v konte zatiaľ nie je, lebo konto dnes zmenu e-mailu neumožňuje.
 
-### Poslať mail občanom
+### Poslať mail
 
 V administrácii je záložka *Poslať mail* (`/admin#mail`). Posielať môže zamestnanec, redaktor, starosta aj admin, bez limitu počtu adresátov a bez schvaľovania. Starosta má v administrácii iba túto záložku; v Zastupiteľstve má na ňu tlačidlo.
 
-1. **Adresáti:** registrovaní občania s overenou adresou, ktorí si odber nevypli. Filtre: meno a rezervácia na vybranú službu (voliteľne v rozmedzí dátumov). Zoznam ukáže mená (najviac 200) a celkový počet; jednotlivých ľudí sa dá odznačiť.
+1. **Adresáti:** všetky aktívne kontá s overenou adresou, ktoré si odber nevypli – občania, zamestnanci, poslanci, starosta aj admin (rozhodnutie PO: obec komunikuje so všetkými bez ohľadu na funkciu). Odosielateľ si môže poslať správu aj sám sebe, napr. ako pripomienku. Filtre: meno a rezervácia na vybranú službu (voliteľne v rozmedzí dátumov). Zoznam ukáže mená (najviac 200) a celkový počet; jednotlivých ľudí sa dá odznačiť.
 2. **Správa:** predmet, obyčajný text a voliteľne odkaz na zverejnený dokument. Tlačidlo *Poslať skúšku sebe* pošle správu iba odosielateľovi.
 3. **Odoslanie:** každý adresát dostane samostatný e-mail cez frontu (nikto nevidí ostatných adresátov). Odpoveď ide na `MAIL_REPLY_TO`, inak na e-mail úradu z nastavení. Kópia správy sa uloží v konte občana medzi upozorneniami a príde aj ako push.
 4. **Prehľad:** história správ s počtom adresátov, odoslaných, neodoslaných a čakajúcich. Admin vidí všetky správy, ostatní iba svoje. „Odoslané“ znamená, že e-mail prijal poštový server; či ho občan otvoril, sa zistiť nedá.
 
 **Ochrana údajov:**
-- Odosielateľ nikdy nevidí e-mailové adresy občanov, iba mená a čísla kont. Server adresátov vždy vyberie znova, takže správa nepríde nikomu, kto si odber vypol.
+- Odosielateľ nikdy nevidí e-mailové adresy adresátov, iba mená a čísla kont. Server adresátov vždy vyberie znova, takže správa nepríde nikomu, kto si odber vypol.
 - Odber (*Informácie z úradu e-mailom*) je predvolene zapnutý, aj pre kontá vytvorené pred touto funkciou (schválené PO; právny základ má potvrdiť DPO). Občan ho vypne v *Môj účet* alebo odkazom v každom e-maile (`/odhlasit#…`), a to bez prihlásenia. Odkaz je podpísaný (HMAC), takže sa nedá podvrhnúť pre cudzie konto.
 - Audit zapíše odosielateľa, predmet a počet adresátov. Adresáti sa ukladajú ako čísla kont, nie ako e-maily.
 - Filter podľa ulice a odberu noviniek príde, keď budú tieto údaje v systéme (fáza 2).
