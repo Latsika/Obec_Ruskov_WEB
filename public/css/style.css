@@ -66,19 +66,23 @@ input[type="checkbox"] { width: auto; accent-color: var(--green); }
 .brand b { font-family: var(--serif); font-size: 1.3rem; display: block; line-height: 1; }
 .brand span { font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
 .main-nav { display: flex; gap: .2rem; }
-.main-nav a { color: var(--ink); text-decoration: none; font-weight: 500; font-size: .93rem; padding: .45rem .7rem; border-radius: 999px; }
+.main-nav a { color: var(--ink); text-decoration: none; font-weight: 500; font-size: .93rem; padding: .45rem .6rem; border-radius: 999px; }
 .main-nav a:hover, .main-nav a.active { background: var(--green-soft); color: var(--green); }
 .header-actions { display: flex; gap: .5rem; align-items: center; }
 .kbd { font: 600 .7rem var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: .1rem .35rem; color: var(--ink-2); }
 .search-trigger { display: inline-flex; gap: .6rem; align-items: center; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: .5rem .8rem; cursor: pointer; font: inherit; font-size: .9rem; }
 .menu-btn { display: none; }
-@media (max-width: 1240px) {
-  .main-nav { position: fixed; inset: 72px 0 auto 0; flex-direction: column; background: var(--bg); padding: 1rem 1.25rem 1.5rem; border-bottom: 1px solid var(--line); transform: translateY(-120%); transition: transform .25s; }
-  .main-nav.open { transform: none; }
-  .main-nav a { padding: .8rem; font-size: 1.05rem; }
-  .menu-btn { display: grid; }
-  .search-trigger .label, .search-trigger .kbd { display: none; }
-}
+/* Header fitting (fitHeader in common.js): .compact = search as an icon and no subtitle, .tight = buttons as icons,
+   .nav-collapsed = menu behind the ☰ button. */
+.site-header.compact .search-trigger .label, .site-header.compact .search-trigger .kbd, .site-header.compact .brand span { display: none; }
+.site-header.tight .header-actions .btn span { display: none; }
+.site-header.tight .header-actions .btn { padding-inline: .7rem; }
+.site-header.tight .main-nav { margin-left: .5rem; }
+.site-header.compact .search-trigger { padding: .5rem .65rem; }
+.site-header.nav-collapsed .main-nav { position: fixed; inset: 72px 0 auto 0; flex-direction: column; background: var(--bg); padding: 1rem 1.25rem 1.5rem; border-bottom: 1px solid var(--line); transform: translateY(-120%); transition: transform .25s; visibility: hidden; margin-left: 0; }
+.site-header.nav-collapsed .main-nav.open { transform: none; visibility: visible; }
+.site-header.nav-collapsed .main-nav a { padding: .8rem; font-size: 1.05rem; }
+.site-header.nav-collapsed .menu-btn { display: grid; }
 
 /* ---------- Hero ---------- */
 .hero { position: relative; overflow: hidden; padding: clamp(2.5rem, 6vw, 5rem) 0 clamp(3rem, 6vw, 5rem); }
@@ -290,11 +294,11 @@ dialog form.wrap { width: auto; padding: 1.5rem; }
 
 .main-nav a, .brand span, .kbd, .brand b { white-space: nowrap; }
 .brand > div { min-width: 0; }
-@media (max-width: 480px) { .brand span { display: none; } .header-actions { gap: .35rem; } .header-actions .btn span { display: none; } }
+@media (max-width: 480px) { .brand span { display: none; } .header-actions { gap: .35rem; } .header-actions .btn span { display: none; } .header-row { gap: .5rem; } }
+@media (max-width: 380px) { .brand svg { width: 32px; height: 38px; } .brand b { font-size: 1.15rem; } .header-actions { gap: .25rem; } }
 .more-row { text-align: center; margin-top: 1rem; }
 .search-trigger svg, .btn svg { width: 16px; height: 16px; flex: none; }
 .main-nav { margin-left: 1rem; }
-@media (max-width: 1400px) { .search-trigger .label { display: none; } }
 
 /* =================== Oddelenia úradu =================== */
 .dept-tabs { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
@@ -571,7 +575,6 @@ ol.steps { padding-left: 1.2rem; } ol.steps li { margin-bottom: .3rem; }
 .admin-nav .nav-link { display: flex; gap: .7rem; align-items: center; padding: .65rem .8rem; border-radius: 10px; font: 500 .93rem var(--sans); color: var(--ink-2); text-decoration: none; white-space: nowrap; }
 .admin-nav .nav-link svg { width: 18px; } .admin-nav .nav-link:hover { background: var(--bg-2); }
 @media (max-width: 560px) { .cookie-bar { left: .5rem; right: .5rem; bottom: .5rem; max-width: none; padding: .8rem; font-size: .82rem; } .cookie-bar p { margin-bottom: .5rem; } }
-@media (max-width: 1240px) { .main-nav { visibility: hidden; } .main-nav.open { visibility: visible; } }
 .notice + p, .notice + .muted { margin-top: 1rem; }
 .admin-nav button svg, .admin-nav .nav-link svg { width: 18px; height: 18px; flex: none; }
 @media (max-width: 860px) {
@@ -659,3 +662,17 @@ ol.steps { padding-left: 1.2rem; } ol.steps li { margin-bottom: .3rem; }
 .ap-list, .ap-files { list-style: none; padding: 0; margin: .4rem 0 0; display: grid; gap: .3rem; }
 .ap-list li { display: flex; gap: .6rem; align-items: center; justify-content: space-between; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 10px; padding: .3rem .6rem; }
 @media print { .print-letter .receipt-table { border-collapse: collapse; width: 100%; margin: .4cm 0; } .print-letter .receipt-table th, .print-letter .receipt-table td { border: 1px solid #000; padding: .15cm .25cm; text-align: left; vertical-align: top; overflow-wrap: anywhere; } }
+
+/* =================== Malé obrazovky (od 320 px) =================== */
+.seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg button { flex: none; }
+.hours { grid-template-columns: auto minmax(0, 1fr); }
+.hours span { overflow-wrap: anywhere; }
+.today-card h3 { flex-wrap: wrap; gap: .2rem .6rem; }
+.split > *, .traffic-grid > * { min-width: 0; }
+.panel:has(> .ledger) { overflow-x: auto; }
+@media (max-width: 400px) {
+  .btn { white-space: normal; line-height: 1.25; text-align: center; }
+  .header-actions .btn { white-space: nowrap; }
+  .wrap { width: min(1200px, 100% - 1.5rem); }
+}

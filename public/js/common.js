@@ -138,16 +138,16 @@ function renderHeader() {
   const el = $('#site-header'); if (!el) return;
   const u = session.user;
   const account = u
-    ? `<div class="account-menu"><button class="btn btn-ghost btn-sm" id="account-btn" aria-haspopup="true" aria-expanded="false" aria-controls="account-panel">${I.user}<span>${h(u.name.split(' ')[0])}</span></button>
+    ? `<div class="account-menu"><button class="btn btn-ghost btn-sm" id="account-btn" aria-label="Konto: ${h(u.name)}" title="${h(u.name)}" aria-haspopup="true" aria-expanded="false" aria-controls="account-panel">${I.user}<span>${h(u.name.split(' ')[0])}</span></button>
         <div class="account-panel" id="account-panel" hidden>${accountMenuItems(u)}</div></div>`
-    : '<a class="btn btn-primary btn-sm" href="/prihlasenie">Prihlásiť sa</a>';
+    : `<a class="btn btn-primary btn-sm" href="/prihlasenie" aria-label="Prihlásiť sa">${I.user}<span>Prihlásiť sa</span></a>`;
   el.className = 'site-header';
   el.innerHTML = `<div class="wrap header-row">
     <a class="brand" href="/" aria-label="Obec Ruskov – domov">${CREST}<div><b>Ruskov</b><span>Oficiálny web</span></div></a>
     <nav class="main-nav" id="main-nav" aria-label="Hlavná navigácia">${NAV.map(([href, t]) => `<a href="${href}">${t}</a>`).join('')}</nav>
     <div class="header-actions">
-      <button class="search-trigger" data-open-palette aria-label="Hľadať (Ctrl+K)">${I.search.replace('<svg', '<svg width="16"')}<span class="label">Hľadať</span><span class="kbd">Ctrl K</span></button>
-      <a class="btn btn-gold btn-sm header-cta" href="/objednat">${I.calendar}<span>Objednať sa</span></a>
+      <button class="search-trigger" data-open-palette aria-label="Hľadať (Ctrl+K)" title="Hľadať (Ctrl+K)">${I.search.replace('<svg', '<svg width="16"')}<span class="label">Hľadať</span><span class="kbd">Ctrl K</span></button>
+      <a class="btn btn-gold btn-sm header-cta" href="/objednat" aria-label="Objednať sa na úrad" title="Objednať sa na úrad">${I.calendar}<span>Objednať sa</span></a>
       <button class="icon-btn" id="theme-btn" aria-label="Prepnúť tmavý režim">${document.documentElement.dataset.theme === 'dark' ? I.sun : I.moon}</button>
       ${account}
       <button class="icon-btn menu-btn" id="menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="main-nav">${I.menu}</button>
@@ -157,6 +157,28 @@ function renderHeader() {
   $$('#main-nav a').forEach((a) => a.addEventListener('click', () => $('#main-nav').classList.remove('open')));
   addEventListener('scroll', () => el.classList.toggle('scrolled', scrollY > 8), { passive: true });
   if (u) initAccountMenu();
+  fitHeader();
+  if (!renderHeader.fitting) {
+    renderHeader.fitting = true;
+    let frame = 0;
+    addEventListener('resize', () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fitHeader); }, { passive: true });
+    document.fonts?.ready.then(fitHeader);
+  }
+}
+
+// The header always fits on one line: first the search and the subtitle shrink (compact), then the buttons show only
+// icons (tight), and only then the menu folds behind the ☰ button.
+// Measured, not guessed by screen width, so it also works with browser zoom and a long account name.
+function fitHeader() {
+  const el = $('#site-header'); const row = el?.querySelector('.header-row'); if (!row) return;
+  const overflows = () => row.scrollWidth > row.clientWidth + 1;
+  el.classList.remove('compact', 'tight', 'nav-collapsed');
+  for (const step of ['compact', 'tight']) if (overflows()) el.classList.add(step);
+  if (overflows()) { // menu behind ☰; then the buttons get their text back if there is room
+    el.classList.remove('compact', 'tight'); el.classList.add('nav-collapsed');
+    for (const step of ['compact', 'tight']) if (overflows()) el.classList.add(step);
+  }
+  if (!el.classList.contains('nav-collapsed')) { $('#main-nav')?.classList.remove('open'); $('#menu-btn')?.setAttribute('aria-expanded', 'false'); }
 }
 
 // ---------- Ponuka účtu v hlavičke (meno vpravo hore) ----------
