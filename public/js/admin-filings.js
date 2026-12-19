@@ -1,5 +1,6 @@
 'use strict';
-// Záložka „Podateľňa“: spoločný zoznam, moje oddelenia, pridelené mne. Prevzatie, pridelenie, posunutie, stav, odpoveď, poznámka.
+// Záložka „Podateľňa“: spoločný zoznam, moje oddelenia, pridelené mne. Prevzatie, pridelenie, posunutie, stav, odpoveď, poznámka,
+// zmena lehoty; prehľad pre vedenie a export pre registratúru (CSV).
 const FILING_KIND = { created: 'Podanie', taken: 'Prevzaté', assigned: 'Pridelené', moved: 'Posunuté', status: 'Zmena stavu', reply: 'Odpoveď občanovi', citizen_reply: 'Doplnenie od občana', note: 'Interná poznámka' };
 const FILING = { box: 'pool', closed: false, meta: null };
 const filingTime = (s) => new Date(String(s).replace(' ', 'T') + 'Z').toLocaleString('sk-SK', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -7,6 +8,8 @@ const filingTime = (s) => new Date(String(s).replace(' ', 'T') + 'Z').toLocaleSt
 VIEWS.filings = async function () {
   FILING.meta = await api('/api/staff/filings/meta');
   const lead = session.user.role === 'mayor' || session.user.deputyMayor;
+  const overview = lead || session.user.role === 'admin';
+  const today = new Date().toLocaleDateString('sv-SE');
   main().innerHTML = `<h1>Podateľňa</h1>
     <p class="muted">${lead ? 'Vidíte všetky podania a môžete ich prideliť zamestnancovi alebo oddeleniu. Podania pre Vedenie obce vybavujete sami.' : 'Podania bez oddelenia sú v spoločnom zozname – prevezmite si ich alebo ich posuňte správnemu oddeleniu.'}</p>
     <div class="section-head">
@@ -15,9 +18,18 @@ VIEWS.filings = async function () {
         <button type="button" data-box="departments">Moje oddelenia</button>
         <button type="button" data-box="mine">Pridelené mne</button>
         <button type="button" data-box="all">Všetky, ktoré vidím</button>
+        ${overview ? '<button type="button" data-box="overview">Prehľad</button>' : ''}
       </div>
       <label class="check"><input type="checkbox" id="fs-closed"> Uzavreté</label>
     </div>
+    <details class="block-sm"><summary>Export pre registratúru (CSV)</summary>
+      <div class="form-grid">
+        <div class="field"><label for="fs-ex-from">Prijaté od</label><input type="date" id="fs-ex-from" value="${today.slice(0, 4)}-01-01"></div>
+        <div class="field"><label for="fs-ex-to">Prijaté do</label><input type="date" id="fs-ex-to" value="${today}"></div>
+      </div>
+      <p class="hint">Súbor obsahuje podania, ktoré vidíte, vrátane uzavretých. Otvoríte ho v Exceli.</p>
+      <p><a class="btn btn-ghost btn-sm" id="fs-ex-link" download>Stiahnuť CSV</a></p>
+    </details>
     <div id="fs-list"><p class="muted">Načítavam…</p></div>
     <div id="fs-detail"></div>`;
   main().addEventListener('click', (e) => {
@@ -25,17 +37,47 @@ VIEWS.filings = async function () {
     const r = e.target.closest('[data-filing]'); if (r) openFiling(Number(r.dataset.filing));
   });
   $('#fs-closed').onchange = (e) => { FILING.closed = e.target.checked; loadFilings(); };
+  const exportLink = () => { $('#fs-ex-link').href = `/api/staff/filings/export?from=${encodeURIComponent($('#fs-ex-from').value)}&to=${encodeURIComponent($('#fs-ex-to').value)}`; };
+  $('#fs-ex-from').onchange = exportLink; $('#fs-ex-to').onchange = exportLink; exportLink();
   await loadFilings();
 };
 
 async function loadFilings() {
   $$('[data-box]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.box === FILING.box));
+  $('#fs-closed').closest('label').hidden = FILING.box === 'overview';
+  if (FILING.box === 'overview') return loadOverview();
   const { filings } = await api(`/api/staff/filings?box=${FILING.box}&closed=${FILING.closed ? 1 : 0}`);
   $('#fs-list').innerHTML = filings.length ? `<div class="table-wrap"><table><thead><tr><th>Číslo</th><th>Predmet</th><th>Podal(a)</th><th>Oddelenie</th><th>Vybavuje</th><th>Stav</th><th>Lehota</th></tr></thead><tbody>
     ${filings.map((f) => `<tr><td><button class="btn btn-ghost btn-sm" type="button" data-filing="${f.id}">${h(f.code)}</button></td><td>${h(f.subject)}</td><td>${h(f.citizen_name)}</td>
       <td>${h(f.department)}</td><td>${h(f.assignee || '—')}</td><td><span class="badge">${h(f.status_label)}</span></td>
-      <td class="${f.overdue ? 'overdue' : ''}">${fmtDay(f.due_date, { day: 'numeric', month: 'numeric', year: 'numeric' })}${f.overdue ? ' (po lehote)' : ''}</td></tr>`).join('')}
+      <td class="${f.overdue ? 'overdue' : ''}">${fmtDay(f.due_date, { day: 'numeric', month: 'numeric', year: 'numeric' })}${f.overdue ? ' (po lehote)' : f.due_soon ? ' (blíži sa)' : ''}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="empty">V tomto zozname nie je žiadne podanie.</div>';
+}
+
+// Prehľad pre starostu, zástupcu a administrátora: počty podľa oddelení, rozdelenie práce, podania po lehote.
+async function loadOverview() {
+  const o = await api('/api/staff/filings/overview');
+  const day = (d) => fmtDay(d, { day: 'numeric', month: 'numeric', year: 'numeric' });
+  const n = (v) => v || 0;
+  $('#fs-list').innerHTML = `<div class="stats">
+      <div class="stat"><span>Otvorené</span><b>${n(o.total.open)}</b></div>
+      <div class="stat"><span>Neprevzaté</span><b>${n(o.total.unassigned)}</b></div>
+      <div class="stat"><span>Po lehote</span><b class="${o.total.overdue ? 'overdue' : ''}">${n(o.total.overdue)}</b></div>
+      <div class="stat"><span>Lehota do ${o.reminderDays} dní</span><b>${n(o.total.due_soon)}</b></div>
+      <div class="stat"><span>Vybavené za 30 dní</span><b>${n(o.total.closed_30)}</b></div>
+    </div>
+    <h3>Podľa oddelení</h3>
+    ${o.departments.length ? `<div class="table-wrap"><table><thead><tr><th>Oddelenie</th><th>Otvorené</th><th>Neprevzaté</th><th>Po lehote</th><th>Lehota do ${o.reminderDays} dní</th><th>Čaká na občana</th><th>Vybavené za 30 dní</th><th>Priemerne dní na vybavenie</th></tr></thead><tbody>
+      ${o.departments.map((r) => `<tr><td>${h(r.department)}</td><td>${n(r.open)}</td><td>${n(r.unassigned)}</td><td class="${r.overdue ? 'overdue' : ''}">${n(r.overdue)}</td><td>${n(r.due_soon)}</td><td>${n(r.waiting)}</td><td>${n(r.closed_30)}</td><td>${r.avg_days ?? '—'}</td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="empty">Zatiaľ nie je žiadne podanie.</div>'}
+    <h3>Kto čo vybavuje</h3>
+    ${o.people.length ? `<div class="table-wrap"><table><thead><tr><th>Meno</th><th>Otvorené podania</th><th>Z toho po lehote</th></tr></thead><tbody>
+      ${o.people.map((p) => `<tr><td>${h(p.name)}</td><td>${p.open}</td><td class="${p.overdue ? 'overdue' : ''}">${n(p.overdue)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="muted">Nikto nemá prevzaté otvorené podanie.</p>'}
+    <h3>Po lehote</h3>
+    ${o.overdue.length ? `<div class="table-wrap"><table><thead><tr><th>Číslo</th><th>Predmet</th><th>Oddelenie</th><th>Vybavuje</th><th>Stav</th><th>Lehota</th></tr></thead><tbody>
+      ${o.overdue.map((f) => `<tr><td><button class="btn btn-ghost btn-sm" type="button" data-filing="${f.id}">${h(f.code)}</button></td><td>${h(f.subject)}</td><td>${h(f.department)}</td><td>${h(f.assignee || '—')}</td><td>${h(f.status_label)}</td><td class="overdue">${day(f.due_date)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="muted">Žiadne podanie nie je po lehote.</p>'}`;
 }
 
 async function openFiling(id) {
@@ -64,6 +106,10 @@ async function openFiling(id) {
         <div class="field"><label for="fs-st-reason">Odôvodnenie (občan ho uvidí)</label><input id="fs-st-reason" maxlength="5000"></div></div>
         <p class="hint">Pri stavoch Čaká na občana, Vybavené a Odložené je odôvodnenie povinné.</p>
         <div><button class="btn btn-ghost btn-sm">Zmeniť stav</button></div></form>` : '<p class="small muted">Odpovedá občanovi a mení stav zodpovedné oddelenie.</p>'}
+    ${canHandle && !closed ? `<form class="stack" id="fs-deadline"><h4>Lehota na vybavenie</h4><div class="form-grid">
+      <div class="field"><label for="fs-due">Nová lehota</label><input type="date" id="fs-due" value="${h(f.due_date)}" required></div>
+      <div class="field"><label for="fs-due-reason">Dôvod zmeny (zapíše sa do internej histórie)</label><input id="fs-due-reason" maxlength="1000" required placeholder="napr. čakáme na vyjadrenie inej inštitúcie"></div></div>
+      <div><button class="btn btn-ghost btn-sm">Zmeniť lehotu</button></div></form>` : ''}
     <form class="stack" id="fs-note"><h4>Interná poznámka</h4><div class="field"><label for="fs-note-text">Poznámka (občan ju nevidí)</label><textarea id="fs-note-text" rows="2" maxlength="5000" required></textarea></div><div><button class="btn btn-ghost btn-sm">Pridať poznámku</button></div></form>
     ${closed ? '<p class="small muted">Podanie je uzavreté. Znovu ho otvoríte zmenou stavu.</p>' : ''}
   </section>`;
@@ -87,6 +133,7 @@ async function openFiling(id) {
     toast('Odpoveď je odoslaná.'); await refresh();
   }));
   $('#fs-status')?.addEventListener('submit', post('status', () => ({ status: $('#fs-st').value, reason: $('#fs-st-reason').value }), 'Stav je zmenený.'));
+  $('#fs-deadline')?.addEventListener('submit', post('deadline', () => ({ due_date: $('#fs-due').value, reason: $('#fs-due-reason').value }), 'Lehota je zmenená.'));
   $('#fs-note').addEventListener('submit', post('note', () => ({ text: $('#fs-note-text').value }), 'Poznámka je pridaná.'));
   box.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
