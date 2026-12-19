@@ -91,7 +91,7 @@ function renderMine(mine) {
   }
   if (!mine || !mine.bins.length) {
     $('#mine-bins').textContent = '';
-    $('#mine-body').innerHTML = '<p class="small muted">K vášmu kontu zatiaľ nie je priradená žiadna nádoba. Číslo nádoby (nálepka alebo čip na nádobe) vám priradí obecný úrad.</p>';
+    $('#mine-body').innerHTML = '<p class="small muted">K vášmu kontu zatiaľ nie sú spárované žiadne nádoby. Nádoby eviduje obecný úrad pri majiteľovi; s vaším kontom ich spáruje úrad.</p>';
     return;
   }
   const binLabel = (b) => { const info = [b.size_l && `${b.size_l} l`, b.chip_no && `čip ${b.chip_no}`].filter(Boolean); return info.length ? `${b.code} (${info.join(', ')})` : b.code; };
@@ -111,15 +111,20 @@ function renderMine(mine) {
     <p class="hint">Údaje sú z váženia pri vývoze. Ak nesedia, kontaktujte obecný úrad.</p>`;
 }
 
-// Poplatok za odpad za rok: výpočet podľa nádob, zaplatená suma a preplatok alebo nedoplatok.
+// Poplatok za odpad za rok: za každého majiteľa, s ktorým je konto spárované (zvyčajne jeden) – výpočet podľa nádob,
+// zaplatená suma a preplatok alebo nedoplatok.
 const eur = (cents) => (cents / 100).toLocaleString('sk-SK', { style: 'currency', currency: 'EUR' });
-function renderFee(fee, mine) {
-  if (!fee || !mine || !mine.bins.length) return;
+function renderFee(myFee, mine) {
+  if (!myFee || !mine || !mine.bins.length) return;
+  const owners = myFee.owners.filter((o) => o.lines.length);
+  for (const fee of owners) renderOwnerFee(fee, myFee.year, owners.length > 1);
+}
+function renderOwnerFee(fee, year, showOwner) {
   const balance = fee.balance_cents === null ? '<span class="muted">Zaplatenú sumu obec ešte nezadala.</span>'
     : fee.balance_cents > 0 ? `<strong class="bad">Nedoplatok ${eur(fee.balance_cents)}</strong>`
       : fee.balance_cents < 0 ? `<strong class="ok">Preplatok ${eur(-fee.balance_cents)}</strong>` : '<strong class="ok">Vyrovnané</strong>';
   const box = document.createElement('div'); box.className = 'stack block-sm';
-  box.innerHTML = `<h4>Poplatok za odpad · ${fee.year}</h4>
+  box.innerHTML = `<h4>Poplatok za odpad · ${year}${showOwner ? ` · ${h(fee.name)}${fee.address ? `, ${h(fee.address)}` : ''}` : ''}</h4>
     ${fee.pricesSet ? `<div class="stats">
         <div class="stat"><span>Suma za vývozy</span><b>${eur(fee.total_cents)}</b><span>orientačný výpočet</span></div>
         <div class="stat"><span>Zaplatené</span><b>${fee.paid_cents === null ? '—' : eur(fee.paid_cents)}</b><span>${balance}</span></div></div>
@@ -127,6 +132,6 @@ function renderFee(fee, mine) {
         ${fee.lines.map((l) => `<tr><td>${h(l.code)}${l.size_l ? ` <small class="muted">${l.size_l} l</small>` : ''}</td><td>${l.collections}</td><td>${eur(l.handling_cents)}</td><td>${eur(l.chip_cents)}</td><td>${fmtNum(l.kg)} kg · ${eur(l.kg_cents)}</td><td><strong>${eur(l.total_cents)}</strong></td></tr>`).join('')}
       </tbody></table></div>
       <p class="hint">Orientačný výpočet: počet vývozov × cena za manipuláciu podľa veľkosti nádoby, ročný poplatok za čip a odvážené kg × cena za kg. Záväznú sumu určuje obec podľa VZN.</p>`
-      : `<p class="small muted">Ceny za odpad na rok ${fee.year} obec ešte nezadala.</p>`}`;
+      : `<p class="small muted">Ceny za odpad na rok ${year} obec ešte nezadala.</p>`}`;
   $('#mine-body').append(box);
 }

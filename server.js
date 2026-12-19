@@ -345,6 +345,9 @@ route('POST', '/api/account/password', async (ctx) => {
   json(ctx.res, 200, { ok: true });
 });
 
+// podmienka „patrí majiteľovi spárovanému s kontom ?“ (stĺpec owner_id), parameter = id konta
+const MY_OWNERS = 'owner_id IN (SELECT owner_id FROM waste_owner_accounts WHERE user_id = ?)';
+
 route('GET', '/api/account/export', (ctx) => { // čl. 15 a 20 GDPR – prístup a prenosnosť
   const user = need(ctx);
   const data = {
@@ -355,11 +358,14 @@ route('GET', '/api/account/export', (ctx) => { // čl. 15 a 20 GDPR – prístup
     notifications: db.prepare('SELECT title, body, created_at, read_at FROM notifications WHERE user_id = ? ORDER BY id DESC').all(user.id),
     pushDevices: db.prepare('SELECT created_at, last_ok_at FROM push_subscriptions WHERE user_id = ?').all(user.id),
     bookings: db.prepare(`SELECT b.code, b.date, b.start_min, b.status, b.note, s.name service FROM bookings b JOIN services s ON s.id = b.service_id WHERE b.citizen_id = ? ORDER BY b.date DESC`).all(user.id),
-    wasteBins: db.prepare('SELECT code, size_l, chip_no FROM waste_bins WHERE user_id = ?').all(user.id),
+    // odpady: majitelia nádob, s ktorými je konto spárované, a ich nádoby, platby a váženia
+    wasteOwners: db.prepare(`SELECT o.id, o.first_name, o.last_name, o.name_suffix, o.house_no, o.street, a.linked_at FROM waste_owners o
+      JOIN waste_owner_accounts a ON a.owner_id = o.id WHERE a.user_id = ? ORDER BY o.id`).all(user.id),
+    wasteBins: db.prepare(`SELECT owner_id, code, size_l, chip_no FROM waste_bins WHERE ${MY_OWNERS} ORDER BY code`).all(user.id),
     wasteChipHistory: db.prepare(`SELECT h.bin_code, h.chip_no, h.reason, h.note, h.replaced_by, h.created_at FROM waste_chip_history h
-      JOIN waste_bins b ON b.code = h.bin_code WHERE b.user_id = ? ORDER BY h.id`).all(user.id),
-    wastePayments: db.prepare('SELECT year, paid_cents, updated_at FROM waste_payments WHERE user_id = ? ORDER BY year').all(user.id),
-    wasteWeighings: db.prepare(`SELECT w.bin_code, w.collected_on, w.waste_type, w.weight_kg FROM waste_weighings w JOIN waste_bins b ON b.code = w.bin_code WHERE b.user_id = ? ORDER BY w.collected_on DESC`).all(user.id),
+      JOIN waste_bins b ON b.code = h.bin_code WHERE b.${MY_OWNERS} ORDER BY h.id`).all(user.id),
+    wastePayments: db.prepare(`SELECT owner_id, year, paid_cents, updated_at FROM waste_payments WHERE ${MY_OWNERS} ORDER BY owner_id, year`).all(user.id),
+    wasteWeighings: db.prepare(`SELECT w.bin_code, w.collected_on, w.waste_type, w.weight_kg FROM waste_weighings w JOIN waste_bins b ON b.code = w.bin_code WHERE b.${MY_OWNERS} ORDER BY w.collected_on DESC`).all(user.id),
   };
   audit(user.id, 'gdpr.export');
   ctx.res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="moje-udaje-ruskov.json"', 'Cache-Control': 'no-store' });
@@ -592,7 +598,8 @@ require('./lib/campaigns')({ route, need, json, HttpError, readJson, db, audit, 
 
 // ---- vážený odpad: verejné súčty, môj odpad, nahrávanie CSV, príprava na API firmy
 require('./lib/waste')({ route, need, json, HttpError, readJson, readBody, db, audit, cfg });
-require('./lib/waste-fees')({ route, need, json, HttpError, readJson, db, audit });
+const { feeFor } = require('./lib/waste-fees')({ route, need, json, HttpError, readJson, db, audit });
+require('./lib/waste-owners')({ route, need, json, HttpError, readJson, db, audit, feeFor });
 
 // ---- podnety občanov (aj bez prihlásenia) → priestor Zastupiteľstvo
 require('./lib/podnety')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, ledger, notify: queue.notify, clientIp });

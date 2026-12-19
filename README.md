@@ -81,7 +81,7 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Poslať mail občanom (zamestnanec, redaktor, starosta, admin) | http://localhost:3000/admin#mail |
 | Odpady: súčty za obec a môj odpad | http://localhost:3000/odpady |
 | Odpady: nahratie CSV | http://localhost:3000/admin#waste |
-| Nádoby a poplatky: nádoby občana, ceny, zaplatené sumy | http://localhost:3000/admin#bins |
+| Nádoby a poplatky: majitelia nádob, ceny, zaplatené sumy | http://localhost:3000/admin#bins |
 
 ### 7. Užitočné príkazy
 
@@ -123,6 +123,7 @@ lib/mailer.js        odosielanie e-mailov: vlastný SMTP klient, fronta, outbox 
 lib/campaigns.js     Poslať mail občanom, odber a odhlásenie z odberu
 lib/waste.js         odpady: čítanie CSV, spoločný import (CSV aj API firmy), súčty a môj odpad
 lib/waste-fees.js    poplatky za odpad: ceny na rok, zaplatené sumy, dočasný výpočet (computeFee)
+lib/waste-owners.js  majitelia nádob: evidencia, menovci st./ml., spárovanie s kontami občanov
 public/files/        vzor CSV pre odpady
 scripts/restore.js   obnova zo zálohy
 docs/                solution design (PDF, DOCX)
@@ -350,7 +351,7 @@ npm test
   - pozvánky a prístup do Zastupiteľstva,
   - viac oddelení na zamestnanca (služby iba na vlastných oddeleniach, odobratie oddelenia a zoznam termínov na presun, pozvánka s oddelením),
   - odkaz v pozvánke vedie na nastavenú adresu webu aj pri podvrhnutej hlavičke `Host`,
-  - odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, priradenie a veľkosti nádob iba adminom, povinné a jedinečné číslo čipu pri priradení, výmena čipu so zablokovaním starého a históriou, ceny a zaplatené sumy od zamestnanca, preplatok a nedoplatok, API bez tokenu vypnuté); výpočet poplatku a čítanie súm v eurách majú samostatný test; čítanie CSV má samostatný test (UTF-8 aj windows-1250, `;` aj `,`, chybné riadky),
+  - odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob a menovci st./ml., spárovanie a odpojenie kont, priradenie a veľkosti nádob úradom, povinné a jedinečné číslo čipu pri priradení, výmena čipu so zablokovaním starého a históriou, ceny a zaplatené sumy od zamestnanca, preplatok a nedoplatok, API bez tokenu vypnuté); výpočet poplatku a čítanie súm v eurách majú samostatný test; čítanie CSV má samostatný test (UTF-8 aj windows-1250, `;` aj `,`, chybné riadky),
   - Poslať mail (bez e-mailových adries pre odosielateľa, filtre, skúšobná správa, kópia v konte, odhlásenie odkazom a podvrhnutý odkaz, odhlásený občan nedostane správu).
 
 ## Bezpečnosť
@@ -372,7 +373,7 @@ npm test
 - Registrácia ukladá verziu a čas oboznámenia s informáciami o spracúvaní.
 - Konto, ktorého e-mail občan nepotvrdí do 7 dní, sa automaticky zmaže.
 - Odber informácií z úradu e-mailom si občan vypne v konte alebo odkazom v každom e-maile; stav odberu je súčasťou exportu údajov.
-- Odpady: verejne iba súčty z aspoň 5 nádob; váženia svojej nádoby vidí iba občan, ktorému ju priradil admin, a sú súčasťou exportu jeho údajov. Pri zrušení konta sa priradenie nádoby zruší a zaplatené sumy sa zmažú; váženia nádoby ostávajú (patria nádobe, nie osobe). Nádoby a zaplatené sumy sú súčasťou exportu údajov.
+- Odpady: verejne iba súčty z aspoň 5 nádob; váženia nádoby vidí iba občan, ktorého konto úrad spároval s majiteľom nádoby, a sú súčasťou exportu jeho údajov. Pri zrušení konta sa zruší iba spárovanie; majiteľ, nádoby, zaplatené sumy aj váženia ostávajú ako evidencia obce. Majiteľ, nádoby a zaplatené sumy sú súčasťou exportu údajov.
 - Občan si sám stiahne svoje údaje (čl. 15/20) a sám zruší konto (čl. 17). Jeho história sa pseudonymizuje.
 - `PRAGMA secure_delete` prepíše vymazané údaje nulami.
 - Kamery: verejne iba prehľadové zábery, doprava sa počíta v zariadení a na server idú iba čísla.
@@ -407,17 +408,17 @@ Firma pri vývoze váži nádoby. Obec zverejňuje súčty a občan vidí váže
 - Súčet z menej ako 5 nádob sa nezobrazí (—), aby sa z neho nedala vyčítať jedna domácnosť. Čísla nádob sa verejne nezobrazujú nikde.
 - Prihlásený občan vidí navyše *Môj odpad*: posledný zber, súčet za zvolené obdobie a celkové množstvo, spolu aj po druhoch, a *Poplatok za odpad* za zvolený rok (pozri nižšie).
 
-**Prepojenie s občanom:** cez číslo nádoby (nálepka). Občan môže mať viac nádob. Každá nádoba má aj **číslo čipu**: jedno číslo patrí iba jednej nádobe a nádobu bez čísla čipu nejde občanovi priradiť. Občan vidí čísla čipov svojich nádob na stránke Odpady a v exporte svojich údajov. Import vážení (CSV, API) zatiaľ pracuje s číslom nádoby; či firma posiela číslo nádoby alebo čipu, sa preveruje.
+**Majitelia nádob a prepojenie s občanom:** nádoby a platby patria **majiteľovi**, ktorého eviduje úrad (admin alebo zamestnanec): meno, priezvisko, číslo domu (oficiálne má Ruskov iba čísla domov, napr. *Ruskov 123*) a nepovinne neoficiálny názov ulice. Majiteľ nemusí mať konto na webe. Na rovnakom čísle domu nesmú byť dvaja s rovnakým menom bez rozlíšenia **st.** alebo **ml.** (porovnanie nerozlišuje diakritiku); ak chýba rozlíšenie menovcovi, zobrazí sa upozornenie. Úrad potom **spáruje** majiteľa s kontom občana podľa e-mailu (iba overený občan); spárovať sa dá viac kont jednej domácnosti (napr. manželia) a ktorékoľvek sa dá odpojiť. Spárovaný občan vidí nádoby, váženia a poplatok majiteľa. Pripravuje sa spárovanie kódom z úradu, adresa pri registrácii a import majiteľov z CSV (pozri solution design). Majiteľ môže mať viac nádob. Každá nádoba má aj **číslo čipu**: jedno číslo patrí iba jednej nádobe a nádobu bez čísla čipu nejde majiteľovi priradiť. Občan vidí čísla čipov svojich nádob na stránke Odpady a v exporte svojich údajov. Import vážení (CSV, API) zatiaľ pracuje s číslom nádoby; či firma posiela číslo nádoby alebo čipu, sa preveruje.
 
 **Nádoby a poplatky** (*Administrácia → Nádoby a poplatky*, admin a zamestnanec):
-- *Občan*: zadajte e-mail občana (iba overený občan) a rok. Zobrazia sa jeho nádoby s veľkosťou, číslom čipu, počtom vývozov, hmotnosťou a sumou, vypočítaná suma za rok, zaplatená suma a preplatok alebo nedoplatok.
-- Nádobu pridá (číslo nádoby + číslo čipu + veľkosť 110, 120, 240 alebo 1100 l), zmení jej veľkosť, vymení čip alebo ju odoberie **iba admin**. Zamestnanec nádoby iba vidí; chýbajúce číslo čipu je označené *nezadané*.
+- *Majitelia*: vyhľadávanie podľa mena, čísla domu, ulice, čísla nádoby alebo čipu (aj starého) a tlačidlo *Nový majiteľ*. Kliknutím sa otvorí **karta majiteľa**: úprava údajov, spárované kontá (s e-mailom) a spárovanie ďalšieho konta, nádoby s veľkosťou, číslom čipu, počtom vývozov, hmotnosťou a sumou, vypočítaná suma za rok, zaplatená suma a preplatok alebo nedoplatok.
+- Nádobu pridá (číslo nádoby + číslo čipu + veľkosť 110, 120, 240 alebo 1100 l), zmení jej veľkosť alebo ju odoberie admin aj zamestnanec. **Čip vymieňa iba admin.** Chýbajúce číslo čipu je označené *nezadané*.
 - Číslo čipu: písmená, číslice a pomlčka, 3 – 40 znakov; medzery sa pri uložení odstránia. Formát od firmy zatiaľ nepoznáme, kontrola je preto voľná. Priamo v políčku sa zadáva iba prvý čip nádoby; existujúci čip sa mení len výmenou.
-- **Výmena čipu** (stratený, poškodený alebo iný dôvod, voliteľná poznámka): tlačidlo *Vymeniť čip* pri nádobe. Nádoba ostáva tá istá, takže váženia, poplatky, platby aj priradenie k občanovi sa nemenia. Starý čip sa zapíše do *Histórie čipov* a je **natrvalo zablokovaný**: nedá sa priradiť žiadnej nádobe (ani pri dôvode *iný*, napr. preklep). Históriu vidí admin aj zamestnanec na karte občana; občan ju má v exporte svojich údajov.
-- *Zaplatená suma za rok* (preddavok, ktorý občan obci zaplatil): zadáva admin aj zamestnanec. Kým sa nenapoja platby (fáza 2), zadáva sa ručne.
+- **Výmena čipu** (stratený, poškodený alebo iný dôvod, voliteľná poznámka): tlačidlo *Vymeniť čip* pri nádobe. Nádoba ostáva tá istá, takže váženia, poplatky, platby aj priradenie k majiteľovi sa nemenia. Starý čip sa zapíše do *Histórie čipov* a je **natrvalo zablokovaný**: nedá sa priradiť žiadnej nádobe (ani pri dôvode *iný*, napr. preklep). Históriu vidí admin aj zamestnanec na karte majiteľa; občan ju má v exporte svojich údajov.
+- *Zaplatená suma za rok* (preddavok, ktorý majiteľ obci zaplatil): zadáva admin aj zamestnanec. Kým sa nenapoja platby (fáza 2), zadáva sa ručne.
 - *Ceny na rok*: manipulácia s nádobou za jeden vývoz zvlášť pre 110, 120, 240 a 1100 l, správa čipu za nádobu na rok a cena za kg. Zadáva admin aj zamestnanec.
-- *Všetky nádoby* (iba admin): vyhľadávanie podľa čísla nádoby, čísla čipu (aj starého, vymeneného), mena alebo e-mailu; kliknutím na meno sa otvorí karta občana. Zamestnanec e-maily pri nádobách nevidí.
-- Každá zmena cien, platieb a nádob sa zapíše do auditu.
+- *Všetky nádoby* (admin aj zamestnanec): vyhľadávanie podľa čísla nádoby, čísla čipu (aj starého, vymeneného), mena alebo čísla domu majiteľa; kliknutím na meno sa otvorí karta majiteľa.
+- Každá zmena cien, platieb, nádob, majiteľov a spárovaní sa zapíše do auditu.
 
 **Dočasný výpočet** (kým obec nedodá vzorec): za každú nádobu *počet vývozov × cena za manipuláciu podľa veľkosti + ročný poplatok za čip*, k tomu *odvážené kg × cena za kg*. Vývoz = jedno váženie nádoby. Nádoba bez veľkosti má manipuláciu 0 € a je označená. Rozdiel *vypočítaná suma − zaplatené*: kladný = nedoplatok, záporný = preplatok. Celý výpočet je vo funkcii `computeFee()` v [lib/waste-fees.js](lib/waste-fees.js); nový vzorec nahradí iba ju. Sumy sa počítajú v celých centoch (ceny s presnosťou na desaťtisícinu eura) a zaokrúhľujú sa po nádobách. Výpočet sa robí podľa súčasného priradenia nádob; občan na stránke vidí upozornenie, že ide o orientačnú sumu a záväznú určuje obec podľa VZN.
 
@@ -431,7 +432,7 @@ Firma pri vývoze váži nádoby. Obec zverejňuje súčty a občan vidí váže
 - Ak firma bude posielať údaje sama: nastavte `WASTE_INGEST_TOKEN` v `.env`. Firma potom posiela `POST /api/waste/ingest` s hlavičkou `Authorization: Bearer <token>` a telom `{ "records": [{ "date": "2026-12-01", "bin": "RU-0042", "type": "komunalny", "kg": 23.4 }] }`. Bez tokenu endpoint neexistuje (404).
 - Ak firma ponúkne vlastné API na sťahovanie: doplní sa iba prevodník, ktorý jej údaje prevedie na tieto záznamy a zavolá `importRecords()`.
 
-**Ukážkové údaje:** pri `SEED_DEMO=1` sa raz vytvorí 140 nádob (RU-0001 až RU-0140) s váženiami od 1. 1. 2025 po dnešok, veľkosti nádob, ukážkové čísla čipov (DEMO-0001 až DEMO-0140), ukážkové ceny na každý rok a zaplatené sumy. Nádoby RU-0042 (120 l) a RU-0043 (240 l) patria ukážkovému občanovi `obcan@ruskov.local`.
+**Ukážkové údaje:** pri `SEED_DEMO=1` sa raz vytvorí 140 nádob (RU-0001 až RU-0140) s váženiami od 1. 1. 2025 po dnešok, veľkosti nádob, ukážkové čísla čipov (DEMO-0001 až DEMO-0140), ukážkové ceny na každý rok a zaplatené sumy. Nádoby RU-0042 (120 l) a RU-0043 (240 l) patria ukážkovému majiteľovi Ján Ukážkový (Ruskov 42, Hlavná), spárovanému s kontom `obcan@ruskov.local`. Pri aktualizácii staršej databázy sa z každého konta s nádobou alebo platbou vytvorí majiteľ (meno sa rozdelí pri prvej medzere, adresu treba doplniť) a rovno sa s kontom spáruje.
 
 ## Kamery a sčítanie dopravy
 
