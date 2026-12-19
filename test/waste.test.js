@@ -40,5 +40,12 @@ const fee = computeFee([{ code: 'A', size_l: 120, collections: 26, kg: 512.4 }, 
 assert.deepStrictEqual(fee.lines.map((l) => [l.handling_cents, l.chip_cents, l.kg_cents, l.total_cents, l.missingSize]), [[3120, 300, 1537, 4957, false], [0, 300, 30, 330, true]]);
 assert.strictEqual(fee.total_cents, 5287);
 assert.strictEqual(computeFee([], prices).total_cents, 0);
-console.log('✓ Odpady: poplatky (vývozy × cena podľa veľkosti + čip + kg, sumy v centoch, nezadaná veľkosť)');
+assert.strictEqual(fee.flat_cents, 0);
+const withFlat = computeFee([{ code: 'A', size_l: 120, collections: 1, kg: 0 }], { ...prices, flat: 100000 }); // paušál 10 € raz za platiteľa
+assert.deepStrictEqual([withFlat.flat_cents, withFlat.total_cents], [1000, 120 + 300 + 1000]);
+// IČO: kontrolná číslica, doplnenie úvodných núl
+const { normalizeIco } = require('../lib/waste-owners');
+assert.strictEqual(normalizeIco('35 763 469'), '35763469'); assert.strictEqual(normalizeIco('151653'), '00151653');
+for (const bad of ['12345678', '1234', '123456789', 'abcdefgh', '']) assert.strictEqual(normalizeIco(bad), null, bad);
+console.log('✓ Odpady: poplatky (vývozy × cena podľa veľkosti + čip + kg + ročný paušál, sumy v centoch, nezadaná veľkosť), kontrola IČO');
 console.log('✓ Odpady: CSV z Excelu (UTF-8 aj windows-1250, ; aj ,), slovenský dátum a desatinná čiarka, odmietnutie chybných riadkov');

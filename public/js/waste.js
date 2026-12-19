@@ -124,14 +124,14 @@ function renderOwnerFee(fee, year, showOwner) {
     : fee.balance_cents > 0 ? `<strong class="bad">Nedoplatok ${eur(fee.balance_cents)}</strong>`
       : fee.balance_cents < 0 ? `<strong class="ok">Preplatok ${eur(-fee.balance_cents)}</strong>` : '<strong class="ok">Vyrovnané</strong>';
   const box = document.createElement('div'); box.className = 'stack block-sm';
-  box.innerHTML = `<h4>Poplatok za odpad · ${year}${showOwner ? ` · ${h(fee.name)}${fee.address ? `, ${h(fee.address)}` : ''}` : ''}</h4>
+  box.innerHTML = `<h4>Poplatok za odpad · ${year}${showOwner ? ` · ${h(fee.name)}${fee.address ? `, ${h(fee.address)}` : ''}` : ''}${fee.category && fee.category !== 'person' ? ` <small class="muted">(${h(fee.type_label)})</small>` : ''}</h4>
     ${fee.pricesSet ? `<div class="stats">
-        <div class="stat"><span>Suma za vývozy</span><b>${eur(fee.total_cents)}</b><span>orientačný výpočet</span></div>
+        <div class="stat"><span>Suma za vývozy</span><b>${eur(fee.total_cents)}</b><span>orientačný výpočet${fee.flat_cents ? `, z toho ročný paušál ${eur(fee.flat_cents)}` : ''}</span></div>
         <div class="stat"><span>Zaplatené</span><b>${fee.paid_cents === null ? '—' : eur(fee.paid_cents)}</b><span>${balance}</span></div></div>
       <div class="table-wrap"><table class="table"><thead><tr><th>Nádoba</th><th>Vývozy</th><th>Manipulácia</th><th>Správa čipu</th><th>Hmotnosť</th><th>Spolu</th></tr></thead><tbody>
         ${fee.lines.map((l) => `<tr><td>${h(l.code)}${l.size_l ? ` <small class="muted">${l.size_l} l</small>` : ''}</td><td>${l.collections}</td><td>${eur(l.handling_cents)}</td><td>${eur(l.chip_cents)}</td><td>${fmtNum(l.kg)} kg · ${eur(l.kg_cents)}</td><td><strong>${eur(l.total_cents)}</strong></td></tr>`).join('')}
       </tbody></table></div>
-      <p class="hint">Orientačný výpočet: počet vývozov × cena za manipuláciu podľa veľkosti nádoby, ročný poplatok za čip a odvážené kg × cena za kg. Záväznú sumu určuje obec podľa VZN.</p>`
+      <p class="hint">Orientačný výpočet: počet vývozov × cena za manipuláciu podľa veľkosti nádoby, ročný poplatok za čip, odvážené kg × cena za kg a prípadný ročný paušál. Záväznú sumu určuje obec podľa VZN.</p>`
       : `<p class="small muted">Ceny za odpad na rok ${year} obec ešte nezadala.</p>`}`;
   $('#mine-body').append(box);
 }

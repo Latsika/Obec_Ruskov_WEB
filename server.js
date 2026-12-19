@@ -359,7 +359,8 @@ route('GET', '/api/account/export', (ctx) => { // čl. 15 a 20 GDPR – prístup
     pushDevices: db.prepare('SELECT created_at, last_ok_at FROM push_subscriptions WHERE user_id = ?').all(user.id),
     bookings: db.prepare(`SELECT b.code, b.date, b.start_min, b.status, b.note, s.name service FROM bookings b JOIN services s ON s.id = b.service_id WHERE b.citizen_id = ? ORDER BY b.date DESC`).all(user.id),
     // odpady: majitelia nádob, s ktorými je konto spárované, a ich nádoby, platby a váženia
-    wasteOwners: db.prepare(`SELECT o.id, o.first_name, o.last_name, o.name_suffix, o.house_no, o.street, a.linked_at FROM waste_owners o
+    wasteOwners: db.prepare(`SELECT o.id, o.owner_type, o.first_name, o.last_name, o.name_suffix, o.company_name, o.ico, o.dic, o.ic_dph, o.seat,
+      o.contact_person, o.premises, o.house_no, o.street, a.linked_at FROM waste_owners o
       JOIN waste_owner_accounts a ON a.owner_id = o.id WHERE a.user_id = ? ORDER BY o.id`).all(user.id),
     wasteBins: db.prepare(`SELECT owner_id, code, size_l, chip_no FROM waste_bins WHERE ${MY_OWNERS} ORDER BY code`).all(user.id),
     wasteChipHistory: db.prepare(`SELECT h.bin_code, h.chip_no, h.reason, h.note, h.replaced_by, h.created_at FROM waste_chip_history h

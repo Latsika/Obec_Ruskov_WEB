@@ -1,7 +1,9 @@
 'use strict';
-// Záložka „Nádoby a poplatky“ (admin, zamestnanec): majitelia nádob (meno, priezvisko, st./ml., číslo domu, ulica),
+// Záložka „Nádoby a poplatky“ (admin, zamestnanec): platitelia – občan (meno, priezvisko, st./ml., číslo domu, ulica),
+// podnikateľ – FO a firma – PO (obchodné meno, IČO, DIČ, IČ DPH, sídlo, prevádzka; každá prevádzka samostatne),
 // karta majiteľa – spárované kontá, nádoby, výpočet za rok, zaplatená suma, preplatok alebo nedoplatok; ceny na rok;
 // všetky nádoby. Majiteľov, nádoby a spárovanie spravuje admin aj zamestnanec; čip vymieňa iba admin.
+// Ceny majú kategórie podľa typu platiteľa; podnikatelia predvolene platia ako občania.
 const eur = (cents) => (cents / 100).toLocaleString('sk-SK', { style: 'currency', currency: 'EUR' });
 const e4ToInput = (e4) => (e4 === null || e4 === undefined ? '' : String(e4 / 10000).replace('.', ','));
 const centsToInput = (c) => (c === null || c === undefined ? '' : (c / 100).toFixed(2).replace('.', ','));
@@ -52,24 +54,52 @@ function chipHistoryHtml(rows) {
     </tbody></table></div></div>`;
 }
 
-// Formulár majiteľa (nový aj úprava). Oficiálna adresa je iba číslo domu (Ruskov 123), ulica je neoficiálny názov.
+// Formulár platiteľa (nový aj úprava). Polia sa zobrazia podľa typu; oficiálna adresa je iba číslo domu (Ruskov 123),
+// ulica je neoficiálny názov. Pri podnikateľovi a firme je číslo domu miesto nádob (prevádzka) v Ruskove.
+const OWNER_TYPES = { person: 'Občan', business_fo: 'Podnikateľ – fyzická osoba', business_po: 'Firma – právnická osoba' };
 function ownerFormHtml(o = {}) {
+  const type = o.owner_type || 'person';
   const suffix = (v) => `<option value="${v}" ${(o.name_suffix || '') === v ? 'selected' : ''}>${v || '—'}</option>`;
+  const field = (id, label, value, attrs = '', forTypes = '') => `<div class="field" ${forTypes ? `data-for="${forTypes}"` : ''}><label for="${id}">${label}</label><input id="${id}" value="${h(value || '')}" ${attrs}></div>`;
   return `<form class="panel stack block-sm" id="ow-form">
-    <h4>${o.id ? 'Upraviť údaje majiteľa' : 'Nový majiteľ nádoby'}</h4>
+    <h4>${o.id ? 'Upraviť údaje platiteľa' : 'Nový platiteľ (majiteľ nádoby)'}</h4>
+    <div class="field"><label for="ow-type">Typ platiteľa</label><select id="ow-type">${Object.entries(OWNER_TYPES).map(([v, t]) => `<option value="${v}" ${type === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="form-grid">
-      <div class="field"><label for="ow-first">Meno</label><input id="ow-first" required maxlength="60" value="${h(o.first_name || '')}"></div>
-      <div class="field"><label for="ow-last">Priezvisko</label><input id="ow-last" required maxlength="60" value="${h(o.last_name || '')}"></div>
-      <div class="field"><label for="ow-suffix">Rozlíšenie (st./ml.)</label><select id="ow-suffix">${['', 'st.', 'ml.'].map(suffix).join('')}</select></div>
-      <div class="field"><label for="ow-house">Číslo domu (Ruskov …)</label><input id="ow-house" required maxlength="12" placeholder="123" value="${h(o.house_no || '')}"></div>
-      <div class="field"><label for="ow-street">Ulica (nepovinné, neoficiálny názov)</label><input id="ow-street" maxlength="80" value="${h(o.street || '')}"></div>
+      ${field('ow-company', 'Obchodné meno', o.company_name, 'maxlength="120"', 'business_fo business_po')}
+      ${field('ow-ico', 'IČO', o.ico, 'maxlength="10" inputmode="numeric" placeholder="8 číslic"', 'business_fo business_po')}
+      ${field('ow-dic', 'DIČ (nepovinné)', o.dic, 'maxlength="12" inputmode="numeric"', 'business_fo business_po')}
+      ${field('ow-icdph', 'IČ DPH (nepovinné)', o.ic_dph, 'maxlength="14" placeholder="SK…"', 'business_fo business_po')}
+      ${field('ow-seat', 'Sídlo (celá adresa)', o.seat, 'maxlength="200"', 'business_fo business_po')}
+      ${field('ow-premises', 'Názov prevádzky (nepovinné)', o.premises, 'maxlength="120" placeholder="napr. Potraviny"', 'business_fo business_po')}
+      ${field('ow-contact', 'Kontaktná osoba (nepovinné)', o.contact_person, 'maxlength="120"', 'business_po')}
+      ${field('ow-first', 'Meno', o.first_name, 'maxlength="60"', 'person business_fo')}
+      ${field('ow-last', 'Priezvisko', o.last_name, 'maxlength="60"', 'person business_fo')}
+      <div class="field" data-for="person"><label for="ow-suffix">Rozlíšenie (st./ml.)</label><select id="ow-suffix">${['', 'st.', 'ml.'].map(suffix).join('')}</select></div>
+      ${field('ow-house', '<span data-for="person">Číslo domu (Ruskov …)</span><span data-for="business_fo business_po">Miesto nádob – číslo domu v Ruskove</span>', o.house_no, 'required maxlength="12" placeholder="123"')}
+      ${field('ow-street', 'Ulica (nepovinné, neoficiálny názov)', o.street, 'maxlength="80"')}
     </div>
-    <p class="hint">Ak na rovnakom čísle domu býva osoba s rovnakým menom, vyberte rozlíšenie st. (starší) alebo ml. (mladší).</p>
+    <p class="hint" data-for="person">Ak na rovnakom čísle domu býva osoba s rovnakým menom, vyberte rozlíšenie st. (starší) alebo ml. (mladší).</p>
+    <p class="hint" data-for="business_fo business_po">Každá prevádzka v Ruskove sa zakladá samostatne (iné číslo domu alebo iný názov prevádzky). Konto podnikateľa sa dá spárovať so všetkými jeho prevádzkami.</p>
     <div class="chips"><button class="btn btn-primary">Uložiť</button><button class="btn btn-ghost" type="button" id="ow-cancel">Zrušiť</button></div>
   </form>`;
 }
-const readOwnerForm = () => ({ first_name: $('#ow-first').value.trim(), last_name: $('#ow-last').value.trim(), name_suffix: $('#ow-suffix').value || null,
-  house_no: $('#ow-house').value.trim(), street: $('#ow-street').value.trim() });
+// Zobrazí iba polia pre zvolený typ platiteľa; povinné polia sa nastavia podľa typu.
+function applyOwnerType(form) {
+  const type = form.querySelector('#ow-type').value;
+  form.querySelectorAll('[data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(type); });
+  const required = { person: ['ow-first', 'ow-last'], business_fo: ['ow-first', 'ow-last', 'ow-company', 'ow-ico', 'ow-seat'], business_po: ['ow-company', 'ow-ico', 'ow-seat'] }[type];
+  ['ow-first', 'ow-last', 'ow-company', 'ow-ico', 'ow-seat'].forEach((id) => { form.querySelector('#' + id).required = required.includes(id); });
+}
+function bindOwnerForm(form) {
+  applyOwnerType(form);
+  form.querySelector('#ow-type').addEventListener('change', () => applyOwnerType(form));
+}
+const readOwnerForm = () => {
+  const v = (id) => $('#' + id).value.trim();
+  return { owner_type: v('ow-type'), first_name: v('ow-first'), last_name: v('ow-last'), name_suffix: v('ow-suffix') || null,
+    company_name: v('ow-company'), ico: v('ow-ico'), dic: v('ow-dic'), ic_dph: v('ow-icdph'), seat: v('ow-seat'),
+    premises: v('ow-premises'), contact_person: v('ow-contact'), house_no: v('ow-house'), street: v('ow-street') };
+};
 
 VIEWS.bins = async function () {
   const isAdmin = session.user.role === 'admin';
@@ -77,26 +107,28 @@ VIEWS.bins = async function () {
   const years = [thisYear + 1, thisYear, thisYear - 1, thisYear - 2];
   const yearOpts = (sel) => years.map((y) => `<option ${y === sel ? 'selected' : ''}>${y}</option>`).join('');
   main().innerHTML = `<h1>Nádoby a poplatky</h1>
-    <p class="muted">Výpočet je dočasný, kým obec nedodá vzorec: za každú nádobu počet vývozov × cena za manipuláciu podľa veľkosti + ročný poplatok za čip, k tomu odvážené kg × cena za kg. Občan so spárovaným kontom vidí ten istý výpočet na stránke Odpady.</p>
+    <p class="muted">Výpočet je dočasný, kým obec nedodá vzorec: za každú nádobu počet vývozov × cena za manipuláciu podľa veľkosti + ročný poplatok za čip, k tomu odvážené kg × cena za kg a prípadný ročný paušál. Ceny sa berú podľa typu platiteľa. Spárované konto vidí ten istý výpočet na stránke Odpady.</p>
     <section class="panel stack block-sm">
-      <div class="section-head"><h3>Majitelia nádob</h3><button class="btn btn-primary btn-sm" type="button" id="ow-new-btn">Nový majiteľ</button></div>
+      <div class="section-head"><h3>Platitelia (majitelia nádob)</h3><button class="btn btn-primary btn-sm" type="button" id="ow-new-btn">Nový platiteľ</button></div>
       <div id="ow-new"></div>
-      <div class="field"><label for="ow-q">Hľadať majiteľa</label><input id="ow-q" type="search" placeholder="meno, číslo domu, ulica, nádoba alebo čip"></div>
+      <div class="field"><label for="ow-q">Hľadať platiteľa</label><input id="ow-q" type="search" placeholder="meno, obchodné meno, IČO, číslo domu, ulica, nádoba alebo čip"></div>
       <div id="ow-list"></div>
     </section>
     <section class="panel stack block-sm" id="bc-section" hidden>
-      <div class="section-head"><h3>Karta majiteľa</h3><div class="field"><label for="bc-year">Rok</label><select id="bc-year">${yearOpts(thisYear)}</select></div></div>
+      <div class="section-head"><h3>Karta platiteľa</h3><div class="field"><label for="bc-year">Rok</label><select id="bc-year">${yearOpts(thisYear)}</select></div></div>
       <div id="bc-card"></div>
     </section>
     <form class="panel stack block-sm" id="pr-form">
-      <div class="section-head"><h3>Ceny</h3><div class="field"><label for="pr-year">Rok</label><select id="pr-year">${yearOpts(thisYear)}</select></div></div>
+      <div class="section-head"><h3>Ceny</h3><div class="chips"><div class="field"><label for="pr-cat">Kategória</label><select id="pr-cat"><option value="person">Občan</option><option value="business_fo">Podnikateľ – fyzická osoba</option><option value="business_po">Firma – právnická osoba</option></select></div>
+        <div class="field"><label for="pr-year">Rok</label><select id="pr-year">${yearOpts(thisYear)}</select></div></div></div>
+      <label class="check" id="pr-same-wrap" hidden><input type="checkbox" id="pr-same"> Rovnaké ako pre občanov</label>
       <div class="form-grid" id="pr-fields"></div>
       <p class="hint">Sumy v eurách, napr. 1,20. Prázdne pole = cena nie je zadaná (počíta sa 0 €). Každá zmena sa zapíše do auditu.</p>
       <div><button class="btn btn-primary">Uložiť ceny</button></div>
     </form>
     <section class="panel stack">
       <h3>Všetky nádoby</h3>
-      <div class="field"><label for="wb-q">Hľadať nádobu, čip alebo majiteľa</label><input id="wb-q" type="search" placeholder="číslo nádoby, číslo čipu, meno alebo číslo domu"></div>
+      <div class="field"><label for="wb-q">Hľadať nádobu, čip alebo platiteľa</label><input id="wb-q" type="search" placeholder="číslo nádoby, číslo čipu, meno, obchodné meno, IČO alebo číslo domu"></div>
       <div id="wb-list"></div>
     </section>`;
 
@@ -104,34 +136,44 @@ VIEWS.bins = async function () {
   const refresh = () => { if (CARD.id) showOwner(CARD.id); loadOwners(); loadBins(); };
 
   // ---------- ceny
+  // pri kategórii podnikateľov a zaškrtnutom „Rovnaké ako pre občanov“ sú polia vypnuté (platia ceny občanov)
+  const applySame = () => { const same = !$('#pr-same-wrap').hidden && $('#pr-same').checked; $('#pr-fields [data-item]').forEach((i) => { i.disabled = same; }); };
   const loadPrices = async () => {
-    const p = await api('/api/waste/prices?year=' + $('#pr-year').value);
+    const category = $('#pr-cat').value;
+    const p = await api('/api/waste/prices?' + new URLSearchParams({ year: $('#pr-year').value, category }));
+    $('#pr-same-wrap').hidden = category === 'person';
+    $('#pr-same').checked = !p.own;
     $('#pr-fields').innerHTML = p.items.map((i) => `<div class="field"><label for="pr-${i.item}">${h(i.label)}</label><input id="pr-${i.item}" data-item="${i.item}" inputmode="decimal" value="${e4ToInput(i.price_e4)}" placeholder="nezadaná"></div>`).join('');
+    applySame();
   };
   $('#pr-year').addEventListener('change', guard(loadPrices));
+  $('#pr-cat').addEventListener('change', guard(loadPrices));
+  $('#pr-same').addEventListener('change', applySame);
   $('#pr-form').addEventListener('submit', guard(async () => {
-    const prices = Object.fromEntries($$('#pr-fields [data-item]').map((i) => [i.dataset.item, i.value.trim()]));
-    await api('/api/waste/prices', { method: 'PUT', body: { year: Number($('#pr-year').value), prices } });
-    toast(`Ceny na rok ${$('#pr-year').value} sú uložené.`);
+    const category = $('#pr-cat').value; const own = category === 'person' || !$('#pr-same').checked;
+    const prices = own ? Object.fromEntries($('#pr-fields [data-item]').map((i) => [i.dataset.item, i.value.trim()])) : {};
+    await api('/api/waste/prices', { method: 'PUT', body: { year: Number($('#pr-year').value), category, own, prices } });
+    toast(`Ceny na rok ${$('#pr-year').value} (${$('#pr-cat').selectedOptions[0].textContent}) sú uložené.`);
     if (CARD.id) showOwner(CARD.id);
   }));
 
   // ---------- majitelia: zoznam a nový majiteľ
   async function loadOwners() {
     const { owners } = await api('/api/waste/owners?' + new URLSearchParams({ q: $('#ow-q').value }));
-    $('#ow-list').innerHTML = owners.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Majiteľ</th><th>Adresa</th><th>Nádoby</th><th>Spárované kontá</th></tr></thead><tbody>
-      ${owners.map((o) => `<tr><td><button class="link-btn" type="button" data-owner="${o.id}">${h(o.name)}</button></td><td>${o.address ? h(o.address) : '<span class="bad">doplniť adresu</span>'}</td><td>${o.bins}</td><td>${o.accounts}</td></tr>`).join('')}</tbody></table></div>
-      ${owners.length === 200 ? '<p class="hint">Zobrazených prvých 200. Spresnite hľadanie.</p>' : ''}` : '<div class="empty">Žiadny majiteľ sa nenašiel.</div>';
+    $('#ow-list').innerHTML = owners.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Platiteľ</th><th>Typ</th><th>Adresa</th><th>Nádoby</th><th>Spárované kontá</th></tr></thead><tbody>
+      ${owners.map((o) => `<tr><td><button class="link-btn" type="button" data-owner="${o.id}">${h(o.name)}</button>${o.ico ? `<br><small class="muted">IČO ${h(o.ico)}</small>` : ''}</td><td>${h(o.type_label)}</td><td>${o.address ? h(o.address) : '<span class="bad">doplniť adresu</span>'}</td><td>${o.bins}</td><td>${o.accounts}</td></tr>`).join('')}</tbody></table></div>
+      ${owners.length === 200 ? '<p class="hint">Zobrazených prvých 200. Spresnite hľadanie.</p>' : ''}` : '<div class="empty">Žiadny platiteľ sa nenašiel.</div>';
   }
   let tOwners; $('#ow-q').addEventListener('input', () => { clearTimeout(tOwners); tOwners = setTimeout(guard(loadOwners), 250); });
   $('#ow-new-btn').addEventListener('click', () => {
     $('#ow-new').innerHTML = ownerFormHtml();
+    bindOwnerForm($('#ow-form'));
     $('#ow-form').addEventListener('submit', guard(async () => {
       const r = await api('/api/waste/owners', { method: 'POST', body: readOwnerForm() });
-      toast(r.warning || 'Majiteľ je založený.', !!r.warning);
+      toast(r.warning || 'Platiteľ je založený.', !!r.warning);
       $('#ow-new').innerHTML = ''; await loadOwners(); await showOwner(r.id);
     }));
-    $('#ow-first').focus();
+    $('#ow-type').focus();
   });
   $('#ow-new').addEventListener('click', (e) => { if (e.target.closest('#ow-cancel')) $('#ow-new').innerHTML = ''; });
 
@@ -143,15 +185,17 @@ VIEWS.bins = async function () {
     const { owner, accounts, fee } = r;
     $('#bc-section').hidden = false;
     $('#bc-card').innerHTML = `<div class="stack block-sm">
-      <div class="section-head"><div><strong>${h(owner.name)}</strong><br>${owner.address ? `<span class="muted small">${h(owner.address)}</span>` : '<span class="bad small">Adresa nie je zadaná – doplňte číslo domu.</span>'}</div>
+      <div class="section-head"><div><strong>${h(owner.name)}</strong> <span class="muted small">· ${h(owner.type_label)}</span><br>${owner.address ? `<span class="muted small">${owner.owner_type === 'person' ? '' : 'Miesto nádob: '}${h(owner.address)}</span>` : '<span class="bad small">Adresa nie je zadaná – doplňte číslo domu.</span>'}
+        ${owner.owner_type === 'person' ? '' : `<br><span class="small">${owner.owner_type === 'business_fo' ? `${h(owner.first_name)} ${h(owner.last_name)} · ` : ''}IČO ${h(owner.ico)}${owner.dic ? ` · DIČ ${h(owner.dic)}` : ''}${owner.ic_dph ? ` · IČ DPH ${h(owner.ic_dph)}` : ''}<br>Sídlo: ${h(owner.seat)}${owner.contact_person ? ` · kontakt: ${h(owner.contact_person)}` : ''}</span>`}</div>
         <button class="btn btn-ghost btn-sm" type="button" id="bc-edit-btn">Upraviť údaje</button></div>
       <div id="bc-edit"></div>
       <div class="stack block-sm"><h4>Spárované kontá</h4>
         ${accounts.length ? `<ul class="block-sm">${accounts.map((a) => `<li>${h(a.name)} <span class="muted small">${h(a.email)}</span> <button class="btn btn-ghost btn-sm" type="button" data-unlink="${a.id}" data-name="${h(a.name)}">Odpojiť</button></li>`).join('')}</ul>`
-          : '<p class="small muted">Žiadne konto nie je spárované. Občan zatiaľ nevidí váženia ani poplatok na webe.</p>'}
-        <form class="inline" id="bc-link"><div class="field"><label for="bc-link-email">Spárovať konto – e-mail overeného občana</label><input id="bc-link-email" type="email" required></div><button class="btn btn-primary">Spárovať</button></form>
+          : '<p class="small muted">Žiadne konto nie je spárované. Platiteľ zatiaľ nevidí váženia ani poplatok na webe.</p>'}
+        <form class="inline" id="bc-link"><div class="field"><label for="bc-link-email">Spárovať konto – e-mail overeného konta</label><input id="bc-link-email" type="email" required></div><button class="btn btn-primary">Spárovať</button></form>
       </div>
       ${fee.pricesSet ? '' : `<div class="result-box warn">Ceny na rok ${year} nie sú zadané, výpočet je 0 €. Zadajte ich nižšie v časti Ceny.</div>`}
+      ${owner.owner_type !== 'person' && !fee.ownPrices ? `<p class="small muted">Pre túto kategóriu platia na rok ${year} ceny ako pre občanov.</p>` : ''}
       ${feeTableHtml(fee, { canReplace: isAdmin })}
       <div id="bc-replace"></div>
       ${chipHistoryHtml(r.chipHistory)}
@@ -159,7 +203,7 @@ VIEWS.bins = async function () {
         <div class="field"><label for="bc-chip">Číslo čipu</label><input id="bc-chip" required maxlength="40"></div>
         <div class="field"><label for="bc-size">Veľkosť</label><select id="bc-size" required><option value="">— vyberte —</option>${BIN_SIZES.map((s) => `<option value="${s}">${s} l</option>`).join('')}</select></div><button class="btn btn-primary">Pridať nádobu</button></form>
       <div class="stats">
-        <div class="stat"><span>Vypočítaná suma ${year}</span><b>${eur(fee.total_cents)}</b><span>${fee.lines.length} ${fee.lines.length === 1 ? 'nádoba' : 'nádoby'}</span></div>
+        <div class="stat"><span>Vypočítaná suma ${year}</span><b>${eur(fee.total_cents)}</b><span>${fee.lines.length} ${fee.lines.length === 1 ? 'nádoba' : 'nádoby'}${fee.flat_cents ? ` + paušál ${eur(fee.flat_cents)}` : ''}</span></div>
         <div class="stat"><span>Zaplatené za ${year}</span><b>${fee.paid_cents === null ? '—' : eur(fee.paid_cents)}</b><span>${balanceHtml(fee)}</span></div>
       </div>
       <form class="inline" id="bc-pay"><div class="field"><label for="bc-paid">Zaplatená suma za ${year} (€)</label><input id="bc-paid" inputmode="decimal" value="${centsToInput(fee.paid_cents)}" placeholder="napr. 120,00"></div><button class="btn btn-primary">Uložiť platbu</button></form>
@@ -193,9 +237,10 @@ VIEWS.bins = async function () {
       if (e.target.closest('#ow-cancel')) { $('#bc-edit').innerHTML = ''; return; }
       if (e.target.closest('#bc-edit-btn')) {
         $('#bc-edit').innerHTML = ownerFormHtml(owner);
+        bindOwnerForm($('#bc-edit #ow-form'));
         $('#bc-edit #ow-form').addEventListener('submit', guard(async () => {
           const res = await api(`/api/waste/owners/${owner.id}`, { method: 'PUT', body: readOwnerForm() });
-          toast(res.warning || 'Údaje majiteľa sú uložené.', !!res.warning); refresh();
+          toast(res.warning || 'Údaje platiteľa sú uložené.', !!res.warning); refresh();
         }));
         return;
       }
@@ -232,7 +277,7 @@ VIEWS.bins = async function () {
   // ---------- všetky nádoby
   async function loadBins() {
     const { bins } = await api('/api/waste/admin?' + new URLSearchParams({ q: $('#wb-q').value }));
-    $('#wb-list').innerHTML = bins.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Nádoba</th><th>Veľkosť</th><th>Číslo čipu</th><th>Majiteľ</th><th>Posledné váženie</th></tr></thead><tbody>
+    $('#wb-list').innerHTML = bins.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Nádoba</th><th>Veľkosť</th><th>Číslo čipu</th><th>Platiteľ</th><th>Posledné váženie</th></tr></thead><tbody>
       ${bins.map((b) => `<tr><td class="mono">${h(b.code)}</td><td>${b.size_l ? b.size_l + ' l' : '<span class="muted">—</span>'}</td><td>${b.chip_no ? `<span class="mono">${h(b.chip_no)}</span>` : b.owner ? '<span class="bad">nezadané</span>' : '<span class="muted">—</span>'}</td><td>${b.owner ? `<button class="link-btn" type="button" data-owner="${b.owner_id}">${h(b.owner)}</button>${b.address ? `<br><small class="muted">${h(b.address)}</small>` : ''}` : '<span class="muted">nepriradená</span>'}</td><td>${b.last_date ? new Date(b.last_date + 'T12:00:00').toLocaleDateString('sk-SK') : '—'}</td></tr>`).join('')}</tbody></table></div>
       ${bins.length === 200 ? '<p class="hint">Zobrazených prvých 200. Spresnite hľadanie.</p>' : ''}` : '<div class="empty">Nič sa nenašlo.</div>';
   }
