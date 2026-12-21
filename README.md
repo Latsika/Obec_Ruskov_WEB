@@ -86,6 +86,7 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Dochádzka: kalendáre, nastavenia, môj kód na kiosk, kto je na úrade, doplnené záznamy, kiosky (zamestnanec, starosta, zástupca, poverené osoby, admin) | http://localhost:3000/admin#attendance |
 | Dochádzka: kiosk na tablete (registrácia kódom od admina) | http://localhost:3000/kiosk |
 | Tablet na úrade: Objednať sa bez konta + Dochádzka (registrácia kódom od admina) | http://localhost:3000/tablet |
+| Tlačivá k službe na stiahnutie (sem vedie QR kód z tabletu) | http://localhost:3000/tlaciva?sluzba=1 |
 | Kontakty na zamestnancov úradu | http://localhost:3000/kontakty |
 | Kontakty a oddelenia: správa (iba admin) | http://localhost:3000/admin#contacts |
 | Odpady: súčty za obec a môj odpad | http://localhost:3000/odpady |
@@ -142,6 +143,7 @@ lib/attendance-kiosk.js dochádzka (etapa B): kiosk, QR + PIN, karta, záznamy, 
 lib/imgclean.js      odstránenie skrytých údajov z fotiek (prísne pre kontakty, mierne pre podnety)
 lib/departments.js   oddelenia úradu: správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného
 lib/profile.js       údaje konta občana (typ, meno, adresa v obci, firemné údaje) pri registrácii a v Konte
+lib/service-files.js tlačivá k službám: nahrá oddelenie, stiahne ktokoľvek, QR kód pre tablet
 public/files/        vzory CSV pre odpady (váženia) a platiteľov
 scripts/restore.js   obnova zo zálohy
 docs/                solution design (PDF, DOCX)
@@ -200,7 +202,7 @@ V administrácii je záložka *Poslať mail* (`/admin#mail`). Posielať môže z
 | `citizen` (občan) | objednať sa na úrad a zrušiť termín, vidieť dokumenty pre občanov, meniť heslo, exportovať a vymazať svoje údaje |
 | `deputy` (poslanec) | priestor Zastupiteľstvo: diskusie, materiály, zasadnutia a potvrdzovanie účasti. Ako **zástupca starostu** (príznak, ktorý nastaví admin pri poslancovi) navyše nahráva údaje o odpadoch. **Povinné 2FA.** |
 | `mayor` (starosta) | ako poslanec, a navyše zvoláva zasadnutia, moderuje témy (pripnutie, uzavretie) a posiela e-maily občanom (*Poslať mail*). **Povinné 2FA.** |
-| `employee` (zamestnanec) | **iba na svojich oddeleniach** (môže ich mať viac): kalendár objednávok, telefonické objednávky, služby (úkony s dĺžkou vybavenia), pracovný čas a neprítomnosť; *Poslať mail* občanom |
+| `employee` (zamestnanec) | **iba na svojich oddeleniach** (môže ich mať viac): kalendár objednávok, služby (úkony s dĺžkou vybavenia) a ich tlačivá, pracovný čas a neprítomnosť; *Poslať mail* občanom. Telefonickú objednávku zapíše na **ktorékoľvek** oddelenie alebo ku kolegovi. |
 | `editor` (redaktor) | navyše zverejňovať a sťahovať dokumenty a aktuality |
 | `admin` | navyše spravovať používateľov a role, kamery, tokeny zariadení, zálohy, audit a nastavenia |
 
@@ -267,7 +269,7 @@ Hotové etapy A (pracovné kalendáre a nastavenia) a B (kiosk na úrade). Ďal�
 
 ### Tablet na úrade (`/tablet`)
 Jeden tablet pri vchode slúži občanom aj zamestnancom (rozhodnutie PO, 21. 12. 2026).
-- **Objednať sa** je predvolené okno na celú obrazovku. Občan sa objedná **bez konta**: oddelenie → služba → deň (po 14 dňoch šípkami Späť / Ďalej, najviac 60 dní dopredu ako na webe) → čas → meno a priezvisko + telefón → informácia o spracovaní údajov → kód termínu na obrazovke (SMS sa neposiela). Na jedno telefónne číslo najviac 2 aktívne termíny; z jedného tabletu najviac 30 objednávok za hodinu. Po 2 minútach bez dotyku sa formulár vymaže.
+- **Objednať sa** je predvolené okno na celú obrazovku. Občan sa objedná **bez konta**: oddelenie → služba → deň (po 14 dňoch šípkami Späť / Ďalej, najviac 60 dní dopredu ako na webe) → čas → zoznam dokladov, ktoré si má priniesť (potvrdí, že rozumie – rovnako pri objednávke na webe; doklady zadáva zamestnanec oddelenia pri službe, oddelené bodkočiarkou alebo novým riadkom) → meno a priezvisko + telefón → informácia o spracovaní údajov → kód termínu na obrazovke (SMS sa neposiela). Na jedno telefónne číslo najviac 2 aktívne termíny; z jedného tabletu najviac 30 objednávok za hodinu. Po 2 minútach bez dotyku sa formulár vymaže.
 - Objednávka bez konta ide **iba zo zaregistrovaného tabletu** (rovnaký kľúč ako kiosk dochádzky), z verejného webu nie. Na úrade sa ukáže v kalendári a v rade s menom a telefónom („objednané na tablete na úrade“); zrušiť ju môže iba úrad. Meno a telefón sa vymažú 365 dní po termíne (ako pri telefonických objednávkach). Text v Ochrane osobných údajov je návrh na posúdenie DPO.
 - **Dochádzka** sa otvorí okrúhlym tlačidlom vpravo dole (140 px). Potom je na celej obrazovke a v rohu je tlačidlo *Objednať sa*. Späť na objednávanie sa tablet prepne sám po 60 sekundách bez dotyku alebo 5 sekúnd po zázname. Kamera beží iba počas zobrazenej dochádzky.
 
@@ -305,7 +307,12 @@ Rezervácia dostane kód, dá sa stiahnuť do kalendára (.ics) a v *Môj účet
 - vytvára služby s časom potrebným na vybavenie (5 – 240 min) a voliteľnou prestávkou po termíne; určí, kto ich vybavuje, čo si má občan priniesť a aký je poplatok,
 - nastavuje si pracovný čas pre stránky (dva bloky denne, napr. pred obedom a po obede) a neprítomnosť,
 - vidí týždenný kalendár oddelenia, označí termín ako *Vybavené* alebo *Neprišiel*, prípadne termín zruší s dôvodom,
-- zapíše telefonickú alebo osobnú objednávku aj bez konta občana.
+- zapíše telefonickú alebo osobnú objednávku aj bez konta občana – **na ktorékoľvek oddelenie alebo ku konkrétnemu kolegovi** (občan sa mohol dovolať na zlé číslo; rozhodnutie PO, 21. 12. 2026). Formulár ukáže pás 14 dní s počtom voľných termínov z kalendára vybraného kolegu alebo oddelenia (šípkami o 14 dní) a voľné časy. Po zápise ostane v okne kód, termín a čo si má občan priniesť, aby ich pracovník prečítal občanovi. Vybraný kolega (pri „ktokoľvek“ všetci, ktorí službu vybavujú) dostane upozornenie v portáli – kto objednávku zapísal, bez mena a telefónu občana. Objednávku potom vidí a spravuje iba oddelenie, ktorému patrí; pracovník iného oddelenia vidí iba voľné časy, nie cudzie objednávky,
+- nahrá k službe **tlačivá na stiahnutie** (pozri nižšie).
+
+**Čo si priniesť:** doklady zadáva zamestnanec pri službe (oddelené bodkočiarkou alebo novým riadkom). Občan ich na webe aj na tablete vidí ako zoznam a pred objednaním potvrdí, že rozumie, čo si má priniesť.
+
+**Tlačivá na stiahnutie** (rozhodnutie PO, 21. 12. 2026): pracovník oddelenia služby (alebo admin) ich nahrá v *Administrácia → Služby na objednanie* pri službe. Povolené sú PDF, DOCX, XLSX, ODT a ODS, najviac 10 MB na súbor a 10 tlačív na službu; obsah musí zodpovedať prípone a rovnaký súbor sa pri službe nenahrá dvakrát. Stiahnuť si ich môže **ktokoľvek bez prihlásenia** – pri výbere služby, v potvrdení a po objednaní na webe, a na stránke `/tlaciva?sluzba=<id>`. Tablet ukáže názvy tlačív a QR kód na túto stránku (na localhoste vedie QR na `localhost`, mobil ho neotvorí). Pri stiahnutí sa overí odtlačok SHA-256. Odstránené tlačivo sa už nedá stiahnuť, súbor a záznam ostávajú na serveri a v zálohách. Antivírusová kontrola nahratých súborov zatiaľ nie je (pozri *Cesta do produkcie*).
 
 **Pravidlá:** termíny sa ponúkajú v 15-minútovej mriežke, najskôr 1 h od teraz a najďalej 60 dní dopredu. Občan môže mať najviac 3 aktívne rezervácie. Termín nemôžu dostať dvaja ľudia naraz (zápis je zamknutý v transakcii). Pri voľbe „ktokoľvek“ sa termín pridelí menej vyťaženému kolegovi. Zatvorené dni úradu (sviatky) spravuje admin. Osobné údaje v rezerváciách sa po 12 mesiacoch anonymizujú.
 
@@ -558,5 +565,6 @@ Firma pri vývoze váži nádoby. Obec zverejňuje súčty a občan vidí váže
 - [ ] Doplniť skutočné kontakty na zamestnancov (Administrácia → Kontakty, fotky so súhlasom), GDPR text a vyhlásenie o prístupnosti.
 - [ ] E-mailové potvrdenia a SMS pre telefonicky objednaných (SMS brána).
 - [ ] `VAPID_SUBJECT=mailto:podatelna@…` (kontakt pre push služby).
+- [ ] Antivírusová kontrola nahratých súborov (tlačivá k službám, prílohy podaní), napr. ClamAV.
 - [ ] Penetračný test pred spustením. Prihlásenie cez eID (slovensko.sk) pre e-podania.
 - [ ] Škálovanie: pri väčšej záťaži SQLite → PostgreSQL a dokumenty → S3-kompatibilné úložisko (API sa nemení), viac inštancií za load balancerom a relácie v DB.

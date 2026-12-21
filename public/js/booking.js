@@ -98,7 +98,8 @@ function serviceCard(s) {
   return `<button class="pick" type="button" data-svc="${s.id}" aria-pressed="${s.id === S.serviceId}">
     <span class="row"><b>${h(s.name)}</b><span class="dur">${I.clock}${s.qty_enabled ? `od ${s.duration_min} min` : `${s.duration_min} min`}</span></span>
     ${s.qty_enabled ? `<small class="qty-hint">Dĺžka podľa počtu (${h(s.qty_label)}): 1 = ${fmtMin(durFor(s, 1))}, 5 = ${fmtMin(durFor(s, 5))}, 10 = ${fmtMin(durFor(s, Math.min(10, s.max_qty)))}</small>` : ''}
-    ${s.description ? `<small>${h(s.description)}</small>` : ''}<small>${h(who)}${s.price_note ? ' · ' + h(s.price_note) : ''}</small></button>`;
+    ${s.description ? `<small>${h(s.description)}</small>` : ''}<small>${h(who)}${s.price_note ? ' · ' + h(s.price_note) : ''}</small>
+    ${s.files?.length ? `<small class="files-hint">${I.doc}Tlačivá na stiahnutie: ${s.files.length}</small>` : ''}</button>`;
 }
 function renderServicePick(body) {
   const d = DEPTS.find((x) => x.id === S.deptId);
@@ -220,10 +221,20 @@ function qtySelect(id) {
   return `<label class="qty-select"><span class="visually-hidden">${h(s.qty_label)}</span><select data-qty="${id}">${opts.map((n) => `<option value="${n}">${n} × · ${fmtMin(durFor(s, n))}</option>`).join('')}</select></label>`;
 }
 
+// Documents to bring: the service's text, items separated by a semicolon or a new line (same rule as the office tablet).
+const reqItems = (s) => String(s || '').split(/[;\n]+/).map((x) => x.trim().replace(/\.$/, '')).filter(Boolean).map((x) => x[0].toUpperCase() + x.slice(1));
+// Forms of the service to download (uploaded by the department); anyone may download them.
+const filesBox = (files, intro = 'Tlačivá na stiahnutie') => (files?.length ? `<div class="req files-box"><strong>${intro}:</strong><ul class="req-list">
+  ${files.map((f) => `<li><a href="/api/service-files/${encodeURIComponent(f.id)}" download>${I.doc}${h(f.title)}</a> <small class="muted">(${h(f.ext.toUpperCase())}, ${fmtBytes(f.size)})</small></li>`).join('')}</ul>
+  <small class="muted">Vyplnené tlačivá si prineste so sebou, vybavenie bude rýchlejšie.</small></div>` : '');
+const reqList = (s) => `<ul class="req-list">${reqItems(s).map((x) => `<li>${h(x)}</li>`).join('')}</ul>`;
+
 // ------------------------------------------------------------ krok: potvrdenie
 function renderConfirm(body) {
   const s = svc();
-  body.innerHTML = `${s.requirements ? `<div class="req"><strong>Čo si priniesť:</strong> ${h(s.requirements)}</div>` : ''}
+  body.innerHTML = `${reqItems(s.requirements).length ? `<div class="req"><strong>Čo si priniesť na úrad:</strong>${reqList(s.requirements)}
+      <label class="check"><input type="checkbox" id="b-docs-ack"> Rozumiem, čo si mám k vybaveniu priniesť</label></div>` : ''}
+    ${filesBox(s.files)}
     <div class="field"><label for="b-note">Poznámka pre úradníka <span class="muted">(nepovinné)</span></label><textarea id="b-note" rows="2" maxlength="500" placeholder="Napr. ide o dve listiny, prídem s manželkou…">${h(S.note)}</textarea></div>
     ${session.user
       ? `<button class="btn btn-primary" type="button" id="b-confirm">${I.check}Záväzne objednať</button><p class="hint">Objednávate sa ako ${h(session.user.name)}. Termín môžete zrušiť v časti Môj účet najneskôr 2 hodiny vopred.</p>`
@@ -236,7 +247,7 @@ function renderConfirm(body) {
   $('#b-confirm', body)?.addEventListener('click', async (e) => {
     e.currentTarget.disabled = true;
     try {
-      const b = await api('/api/bookings', { method: 'POST', body: { service_id: S.serviceId, employee_id: S.employeeId, date: S.date, time: S.time, note: S.note, quantity: S.qty } });
+      const b = await api('/api/bookings', { method: 'POST', body: { service_id: S.serviceId, employee_id: S.employeeId, date: S.date, time: S.time, note: S.note, quantity: S.qty, docs_ack: $('#b-docs-ack', body)?.checked ?? true } });
       showSuccess(b);
     } catch (ex) {
       toast(ex.message, true); e.currentTarget.disabled = false;
@@ -251,7 +262,8 @@ function showSuccess(b) {
     <p class="muted">${h(fmtDay(b.date))} o <strong>${h(b.start)}</strong> · ${h(b.service)}${b.qty_enabled ? ` · ${b.quantity} × ${h(b.qty_label)}` : ''}<br>rezervované ${h(b.start)}–${h(b.end)}</p>
     <div class="code" aria-label="Kód rezervácie">${h(b.code)}</div>
     <p class="small">Vybaví vás: <strong>${h(b.employee || '')}</strong>${b.employee_title ? ', ' + h(b.employee_title) : ''}<br>${h(b.department)}</p>
-    ${b.requirements ? `<div class="req"><strong>Nezabudnite:</strong> ${h(b.requirements)}</div>` : ''}
+    ${reqItems(b.requirements).length ? `<div class="req"><strong>Nezabudnite si priniesť:</strong>${reqList(b.requirements)}</div>` : ''}
+    ${filesBox(SERVICES.get(b.service_id)?.files)}
     <div class="req push-offer" id="push-offer"><strong>Chcete vedieť, ak sa vybavovanie pred vami natiahne?</strong> Pošleme vám upozornenie s novým časom, aby ste nemuseli čakať na chodbe.<br><button class="btn btn-primary btn-sm" type="button" id="push-enable">${I.bell}Zapnúť upozornenia</button></div>
     <div class="chips"><button class="btn btn-primary" type="button" id="ics">${I.calendar}Pridať do kalendára</button><a class="btn btn-ghost" href="/ucet#terminy">Moje termíny</a><a class="btn btn-ghost" href="/objednat">Nová rezervácia</a></div></section>`;
   $('#ics').onclick = () => downloadIcs(b);

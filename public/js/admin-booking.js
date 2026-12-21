@@ -67,7 +67,7 @@ VIEWS.calendar = async function () {
   main().addEventListener('click', guard(async (e) => {
     const nav = e.target.closest('[data-nav]'); if (nav) { CAL.from = +nav.dataset.nav ? addDaysStr(CAL.from, +nav.dataset.nav) : mondayOf(todayStr()); show('calendar'); return; }
     const ev = e.target.closest('.ev'); if (ev) bookingDialog(data.bookings.find((b) => b.id === +ev.dataset.id));
-    if (e.target.closest('#phone-book')) phoneDialog(meta);
+    if (e.target.closest('#phone-book')) await phoneDialog(meta);
   }));
   $('#cal-emp').onchange = (e) => { CAL.employee = e.target.value; show('calendar'); };
   $('#cal-dept')?.addEventListener('change', (e) => { CAL.department = e.target.value; CAL.employee = ''; show('calendar'); });
@@ -106,35 +106,107 @@ function bookingDialog(b) {
   }));
 }
 
-function phoneDialog(meta) {
-  const services = meta.services.filter((s) => s.active);
+/**
+ * Phone or walk-in booking. Any employee may book the citizen to any department or colleague (a caller may have
+ * dialled the wrong number); the free days and times come from that colleague's or department's calendar.
+ */
+async function phoneDialog(meta) {
+  const dir = await api('/api/staff/booking-directory');
+  const myDept = dir.departments.find((x) => meta.myDepartments?.includes(x.id)) || dir.departments[0];
+  const P = { dept: myDept?.id || null, emp: '', svc: null, from: dir.now.date, date: null, time: null, qty: 1 };
+  const lastFrom = addDaysStr(dir.now.date, dir.horizonDays - 13);
+  const deptName = (id) => dir.departments.find((x) => x.id === id)?.name || '';
   const d = openDialog(`<div class="dialog-head"><h3>Telefonická / osobná objednávka</h3><button class="icon-btn" data-close aria-label="Zavrieť">✕</button></div>
-    <form class="dialog-body" id="pb-form">
-      <div class="field"><label for="pb-svc">Služba</label><select id="pb-svc">${services.map((s) => `<option value="${s.id}">${h(s.name)} (${s.duration_min} min)</option>`).join('')}</select></div>
-      <div class="inline"><div class="field"><label for="pb-date">Dátum</label><input type="date" id="pb-date" min="${todayStr()}" value="${todayStr()}"></div>
-        <div class="field"><label for="pb-emp">Kto vybaví</label><select id="pb-emp"><option value="">Ktokoľvek</option></select></div>
-        <div class="field" id="pb-qty-wrap" hidden><label for="pb-qty" id="pb-qty-label">Počet</label><input type="number" id="pb-qty" min="1" value="1"></div></div>
+    <form class="dialog-body" id="pb-form" novalidate>
+      ${dir.departments.length ? `<p class="small muted">Občana môžete objednať na ktorékoľvek oddelenie alebo ku konkrétnemu kolegovi. Kolega dostane upozornenie.</p>
+      <div class="inline"><div class="field"><label for="pb-dept">Oddelenie</label><select id="pb-dept">${dir.departments.map((x) => `<option value="${x.id}">${h(x.name)}</option>`).join('')}</select></div>
+        <div class="field"><label for="pb-emp">Kolega (kto vybaví)</label><select id="pb-emp"><option value="">Ktokoľvek z oddelenia</option>
+          ${dir.colleagues.map((c) => `<option value="${c.id}">${h(c.name)} – ${h(c.departments.map(deptName).join(', '))}</option>`).join('')}</select></div></div>
+      <div class="field"><label for="pb-svc">Služba</label><select id="pb-svc"></select></div>
+      <div class="field" id="pb-qty-wrap" hidden><label for="pb-qty" id="pb-qty-label">Počet</label><input type="number" id="pb-qty" min="1" value="1"></div>
+      <div id="pb-days" class="block-sm"></div>
       <div id="pb-slots" class="block-sm"></div>
-      <div class="inline block-sm"><div class="field"><label for="pb-name">Meno občana</label><input id="pb-name" required></div><div class="field"><label for="pb-phone">Telefón</label><input id="pb-phone" type="tel"></div></div>
-      <div class="field"><label for="pb-note">Poznámka</label><input id="pb-note"></div>
-      <button class="btn btn-primary">Zapísať</button>
+      <div class="inline block-sm"><div class="field"><label for="pb-name">Meno občana</label><input id="pb-name" required maxlength="120"></div><div class="field"><label for="pb-phone">Telefón</label><input id="pb-phone" type="tel" maxlength="30"></div></div>
+      <div class="field"><label for="pb-note">Poznámka</label><input id="pb-note" maxlength="500"></div>
+      <button class="btn btn-primary">Zapísať</button>` : '<div class="empty">Na úrade zatiaľ nie je žiadna služba na objednanie.</div>'}
     </form>`);
-  let time = null;
-  const fillEmp = () => { const s = services.find((x) => x.id === +$('#pb-svc', d).value);
-    $('#pb-qty-wrap', d).hidden = !s?.qty_enabled; if (s?.qty_enabled) { $('#pb-qty-label', d).textContent = s.qty_label; $('#pb-qty', d).max = s.max_qty; } $('#pb-emp', d).innerHTML = '<option value="">Ktokoľvek</option>' + meta.colleagues.filter((c) => s?.staff.includes(c.id)).map((c) => `<option value="${c.id}">${h(c.name)}</option>`).join(''); };
-  const load = guard(async () => {
-    time = null; const box = $('#pb-slots', d);
-    if (!$('#pb-svc', d).value) { box.innerHTML = '<div class="empty">Najprv vytvorte službu.</div>'; return; }
-    const { slots, duration } = await api(`/api/booking/slots?service=${$('#pb-svc', d).value}&date=${$('#pb-date', d).value}&qty=${$('#pb-qty', d).value}${$('#pb-emp', d).value ? '&employee=' + $('#pb-emp', d).value : ''}`);
-    box.innerHTML = slots.length ? `<label>Voľný čas <span class="muted">(${duration} min)</span></label><div class="slots">${slots.map((s) => `<button type="button" class="slot" data-time="${s.time}">${s.time}</button>`).join('')}</div>` : '<div class="empty">V tento deň nie je voľný čas.</div>';
+  if (!dir.departments.length) return;
+  const svcOf = () => dir.departments.find((x) => x.id === P.dept)?.services.find((x) => x.id === P.svc);
+  const showQty = () => {
+    const s = svcOf(); P.qty = 1; $('#pb-qty', d).value = 1;
+    $('#pb-qty-wrap', d).hidden = !s?.qty_enabled;
+    if (s?.qty_enabled) { $('#pb-qty-label', d).textContent = s.qty_label; $('#pb-qty', d).max = s.max_qty; }
+  };
+  // services of the department; with a colleague chosen only those the colleague handles
+  const fillServices = () => {
+    const list = dir.departments.find((x) => x.id === P.dept).services.filter((x) => !P.emp || x.staff.includes(P.emp));
+    if (!list.some((x) => x.id === P.svc)) P.svc = list[0]?.id || null;
+    $('#pb-svc', d).innerHTML = list.length ? list.map((x) => `<option value="${x.id}"${x.id === P.svc ? ' selected' : ''}>${h(x.name)} (${x.duration_min} min)</option>`).join('')
+      : '<option value="">Kolega na tomto oddelení nevybavuje žiadnu službu</option>';
+    showQty();
+  };
+  const empQ = () => (P.emp ? '&employee=' + P.emp : '');
+  const loadSlots = guard(async () => {
+    P.time = null; const box = $('#pb-slots', d);
+    if (!P.date) { box.innerHTML = ''; return; }
+    const { slots, duration } = await api(`/api/booking/slots?service=${P.svc}&date=${P.date}&qty=${P.qty}${empQ()}`);
+    box.innerHTML = slots.length ? `<label>Voľný čas – ${h(fmtDay(P.date))} <span class="muted">(${duration} min)</span></label><div class="slots">${slots.map((x) => `<button type="button" class="slot" data-time="${x.time}">${x.time}</button>`).join('')}</div>` : '<div class="empty">V tento deň už nie je voľný čas.</div>';
   });
-  fillEmp(); load();
-  $('#pb-svc', d).onchange = () => { fillEmp(); load(); }; $('#pb-date', d).onchange = load; $('#pb-emp', d).onchange = load; $('#pb-qty', d).onchange = load;
-  $('#pb-slots', d).addEventListener('click', (e) => { const b = e.target.closest('[data-time]'); if (!b) return; time = b.dataset.time; $$('.slot', d).forEach((x) => x.setAttribute('aria-pressed', x === b)); });
-  $('#pb-form', d).addEventListener('submit', guard(async () => {
-    if (!time) throw new Error('Vyberte čas.');
-    const r = await api('/api/staff/bookings', { method: 'POST', body: { service_id: +$('#pb-svc', d).value, date: $('#pb-date', d).value, time, employee_id: +$('#pb-emp', d).value || null, quantity: +$('#pb-qty', d).value || 1, guest_name: $('#pb-name', d).value, guest_phone: $('#pb-phone', d).value, note: $('#pb-note', d).value } });
-    d.close(); toast(`Zapísané (${r.code}).`); CAL.from = mondayOf($('#pb-date', d).value); show('calendar');
+  // 14 days of the chosen colleague's or department's calendar: number of free times per day
+  const loadDays = guard(async () => {
+    P.date = null; P.time = null; $('#pb-slots', d).innerHTML = '';
+    const box = $('#pb-days', d);
+    if (!P.svc) { box.innerHTML = ''; return; }
+    const { days } = await api(`/api/booking/availability?service=${P.svc}&from=${P.from}&days=14&qty=${P.qty}${empQ()}`);
+    P.date = days.find((x) => x.free)?.date || null;
+    box.innerHTML = `<label>Deň <span class="muted">(${P.emp ? 'kalendár kolegu' : 'kalendár oddelenia'})</span></label>
+      <div class="dates"><button class="nav-arrow" type="button" data-shift="-14" aria-label="O 14 dní späť" ${P.from <= dir.now.date ? 'disabled' : ''}>‹</button>
+      <div class="dates-scroll">${days.map((x) => {
+        const label = x.closed ? 'zatvorené' : x.free ? `${x.free} voľ.` : wdOf(x.date) > 5 ? '' : 'plné';
+        return `<button class="day" type="button" data-date="${x.date}" aria-pressed="${x.date === P.date}" ${x.free ? '' : 'disabled'} aria-label="${h(fmtDay(x.date))}${label ? ', ' + label : ''}">
+        <small>${DAYS_SHORT[wdOf(x.date)]}</small><b>${+x.date.slice(8)}. ${+x.date.slice(5, 7)}.</b><i>${h(label)}</i></button>`;
+      }).join('')}</div>
+      <button class="nav-arrow" type="button" data-shift="14" aria-label="O 14 dní ďalej" ${P.from >= lastFrom ? 'disabled' : ''}>›</button></div>
+      ${days.some((x) => x.free) ? '' : '<div class="empty">V týchto 14 dňoch nie je voľný termín. Skúste ďalšie dni alebo iného kolegu.</div>'}`;
+    await loadSlots();
+  });
+  const refresh = () => { fillServices(); loadDays(); };
+  $('#pb-dept', d).value = P.dept;
+  refresh();
+  $('#pb-dept', d).onchange = (e) => {
+    P.dept = +e.target.value;
+    if (P.emp && !dir.colleagues.find((c) => c.id === P.emp).departments.includes(P.dept)) { P.emp = ''; $('#pb-emp', d).value = ''; }
+    refresh();
+  };
+  $('#pb-emp', d).onchange = (e) => {
+    P.emp = +e.target.value || '';
+    const c = dir.colleagues.find((x) => x.id === P.emp);
+    if (c && !c.departments.includes(P.dept)) { P.dept = c.departments[0]; $('#pb-dept', d).value = P.dept; }
+    refresh();
+  };
+  $('#pb-svc', d).onchange = (e) => { P.svc = +e.target.value || null; showQty(); loadDays(); };
+  $('#pb-qty', d).onchange = (e) => { P.qty = Math.max(1, +e.target.value || 1); loadDays(); };
+  $('#pb-days', d).addEventListener('click', (e) => {
+    const sh = e.target.closest('[data-shift]');
+    if (sh && !sh.disabled) { const n = addDaysStr(P.from, +sh.dataset.shift); P.from = n < dir.now.date ? dir.now.date : n > lastFrom ? lastFrom : n; loadDays(); return; }
+    const dy = e.target.closest('[data-date]');
+    if (dy && !dy.disabled) { P.date = dy.dataset.date; $$('.day', d).forEach((x) => x.setAttribute('aria-pressed', x === dy)); loadSlots(); }
+  });
+  $('#pb-slots', d).addEventListener('click', (e) => { const b = e.target.closest('[data-time]'); if (!b) return; P.time = b.dataset.time; $$('.slot', d).forEach((x) => x.setAttribute('aria-pressed', x === b)); });
+  $('#pb-form', d).addEventListener('submit', guard(async (e) => {
+    e.preventDefault();
+    if (!P.svc) throw new Error('Vyberte službu.');
+    if (!P.date || !P.time) throw new Error('Vyberte deň a čas.');
+    const svc = svcOf();
+    const r = await api('/api/staff/bookings', { method: 'POST', body: { service_id: P.svc, date: P.date, time: P.time, employee_id: P.emp || null, quantity: P.qty, guest_name: $('#pb-name', d).value, guest_phone: $('#pb-phone', d).value, note: $('#pb-note', d).value } });
+    // the result stays in the dialog: the employee reads the code and the details to the citizen on the phone
+    $('#pb-form', d).innerHTML = `<div class="pb-done"><p class="muted">Objednávka je zapísaná. Povedzte občanovi kód:</p><div class="pb-code">${h(r.code)}</div>
+      <p><strong>${h(r.service)}</strong><br>${h(fmtDay(r.date))} o ${h(r.time)}<br>${h(deptName(P.dept))}${r.employee ? ` · vybaví ${h(r.employee)}` : ''}</p>
+      ${svc?.requirements ? `<p class="small"><strong>Nech si prinesie:</strong> ${h(svc.requirements)}</p>` : ''}
+      ${r.own_department ? '' : `<p class="small muted">Objednávka patrí inému oddeleniu, vo vašom kalendári ju neuvidíte. ${P.emp ? 'Kolega dostal upozornenie.' : 'Kolegovia, ktorí službu vybavujú, dostali upozornenie.'}</p>`}
+      <button class="btn btn-primary" type="button" id="pb-close">Hotovo</button></div>`;
+    $('#pb-close', d).addEventListener('click', () => d.close());
+    if (r.own_department) d.addEventListener('close', () => { CAL.from = mondayOf(r.date); show('calendar'); });
   }));
 }
 
@@ -165,14 +237,16 @@ VIEWS.services = async function () {
         <div class="field"><label for="sv-max">Maximálny počet na 1 rezerváciu</label><input id="sv-max" type="number" min="2" max="100" value="20"></div></div>
         <div class="small muted">Výsledná dĺžka rezervácie:</div><div class="qty-preview" id="sv-preview"></div></div>
       <div class="field"><label for="sv-desc">Krátky popis</label><textarea id="sv-desc" rows="2" maxlength="1000"></textarea></div>
-      <div class="field"><label for="sv-req">Čo si má občan priniesť</label><textarea id="sv-req" rows="2" maxlength="1000"></textarea></div>
+      <div class="field"><label for="sv-req">Čo si má občan priniesť</label><textarea id="sv-req" rows="3" maxlength="1000" aria-describedby="sv-req-hint" placeholder="Doklad totožnosti; Originál listiny a jej kópia"></textarea>
+        <p class="hint" id="sv-req-hint">Každý doklad oddeľte bodkočiarkou alebo novým riadkom. Občanovi sa zobrazí ako zoznam (na webe aj na tablete) a pred objednaním potvrdí, že rozumie, čo si má priniesť.</p></div>
       <div class="field"><label>Kto službu vybavuje</label><div class="staff-checks" id="sv-staff"></div></div>
       <div class="field"><label class="check"><input type="checkbox" id="sv-active" checked> Aktívna – občania sa môžu objednať</label></div>
       <button class="btn btn-primary" id="sv-submit">Vytvoriť službu</button> <button class="btn btn-ghost" type="button" id="sv-reset" hidden>Zrušiť úpravu</button>
     </form>
     <div class="svc-cards">${meta.services.map((s) => `<div class="svc-card ${s.active ? '' : 'off'}"><div><strong>${h(s.name)}</strong> ${s.active ? '' : '<span class="badge soon">neaktívna</span>'}
       <br><small class="muted">${pickDept ? h(s.department) + ' · ' : ''}<span class="dur">${I.clock}${s.duration_min} min${s.qty_enabled ? ` + ${s.per_unit_min} min/ks (max ${s.max_qty})` : ''}${s.buffer_min ? ' + ' + s.buffer_min + ' min prestávka' : ''}</span> · ${h(s.staff.map(name).join(', ') || 'nikto nepriradený')}</small>
-      ${stat.get(s.id) ? `<br><small class="${stat.get(s.id).avg_min > s.duration_min ? 'bad' : 'muted'}">Reálne trvanie: priemer ${stat.get(s.id).avg_min} min, max ${stat.get(s.id).max_min} min (z ${stat.get(s.id).n} vybavení)${stat.get(s.id).avg_min > s.duration_min ? ' – zvážte predĺženie' : ''}</small>` : ''}</div>
+      ${stat.get(s.id) ? `<br><small class="${stat.get(s.id).avg_min > s.duration_min ? 'bad' : 'muted'}">Reálne trvanie: priemer ${stat.get(s.id).avg_min} min, max ${stat.get(s.id).max_min} min (z ${stat.get(s.id).n} vybavení)${stat.get(s.id).avg_min > s.duration_min ? ' – zvážte predĺženie' : ''}</small>` : ''}
+      ${svcFilesBlock(s)}</div>
       <div class="chips"><button class="btn btn-ghost btn-sm" data-edit="${s.id}">Upraviť</button><button class="btn btn-ghost btn-sm" data-toggle-svc="${s.id}">${s.active ? 'Pozastaviť' : 'Aktivovať'}</button></div></div>`).join('') || '<div class="empty">Zatiaľ žiadne služby. Vytvorte prvú vyššie.</div>'}</div>`;
 
   const deptId = () => (pickDept ? +$('#sv-dept').value : meta.departments[0]?.id);
@@ -208,13 +282,37 @@ VIEWS.services = async function () {
     await api('/api/staff/services' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body });
     toast(id ? 'Služba upravená.' : 'Služba vytvorená – občania sa na ňu môžu objednať.'); show('services');
   }));
+  main().addEventListener('submit', guard(async (e) => {
+    const form = e.target.closest('[data-upload]'); if (!form) return;
+    e.preventDefault();
+    const file = form.querySelector('input[type=file]').files[0];
+    if (!file) throw new Error('Vyberte súbor.');
+    const p = new URLSearchParams({ title: form.querySelector('input[name=title]').value, filename: file.name });
+    await api(`/api/staff/services/${form.dataset.upload}/files?${p}`, { method: 'POST', raw: file, headers: { 'Content-Type': 'application/octet-stream' } });
+    toast('Tlačivo je nahraté. Občania si ho môžu stiahnuť pri objednávaní.'); show('services');
+  }));
   main().addEventListener('click', guard(async (e) => {
+    const del = e.target.closest('[data-file-del]');
+    if (del) { if (confirm('Odstrániť toto tlačivo? Občania si ho už nebudú môcť stiahnuť.')) { await api(`/api/staff/service-files/${del.dataset.fileDel}`, { method: 'DELETE' }); toast('Tlačivo je odstránené.'); show('services'); } return; }
     const ed = e.target.closest('[data-edit]'); if (ed) { fill(meta.services.find((s) => s.id === +ed.dataset.edit)); $('#svc-form').scrollIntoView({ behavior: 'smooth' }); return; }
     const tg = e.target.closest('[data-toggle-svc]'); if (!tg) return;
     const s = meta.services.find((x) => x.id === +tg.dataset.toggleSvc);
     await api('/api/staff/services/' + s.id, { method: 'PUT', body: { ...s, active: !s.active } }); show('services');
   }));
 };
+
+/** Forms to download for one service: list, remove, upload (PDF, DOCX, XLSX, ODT, ODS up to 10 MB, at most 10). */
+function svcFilesBlock(s) {
+  const files = s.files || [];
+  return `<details class="svc-files"><summary>Tlačivá na stiahnutie (${files.length})</summary>
+    ${files.length ? `<ul class="req-list">${files.map((f) => `<li><a href="/api/service-files/${encodeURIComponent(f.id)}" download>${h(f.title)}</a>
+      <small class="muted">(${h(f.ext.toUpperCase())}, ${fmtBytes(f.size)})</small> <button class="btn btn-ghost btn-sm" type="button" data-file-del="${h(f.id)}">Odstrániť</button></li>`).join('')}</ul>`
+    : '<p class="small muted">Zatiaľ žiadne tlačivo. Občan si ho stiahne pri objednávaní (na webe aj cez QR kód na tablete).</p>'}
+    ${files.length < 10 ? `<form class="inline svc-file-form" data-upload="${s.id}">
+      <div class="field"><label for="sf-title-${s.id}">Názov tlačiva</label><input id="sf-title-${s.id}" name="title" maxlength="150" required placeholder="napr. Žiadosť o vydanie duplikátu"></div>
+      <div class="field"><label for="sf-file-${s.id}">Súbor (PDF, Word, Excel, ODF, do 10 MB)</label><input id="sf-file-${s.id}" type="file" accept=".pdf,.docx,.xlsx,.odt,.ods" required></div>
+      <div class="field"><label>&nbsp;</label><button class="btn btn-primary btn-sm">Nahrať</button></div></form>` : ''}</details>`;
+}
 
 // ------------------------------------------------------------ PRACOVNÝ ČAS
 const WD = ['', 'Pondelok', 'Utorok', 'Streda', 'Štvrtok', 'Piatok', 'Sobota'];

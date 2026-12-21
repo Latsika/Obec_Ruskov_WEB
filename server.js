@@ -631,7 +631,9 @@ const mfa = require('./lib/mfa')({ route, need, json, HttpError, readJson, db, a
 
 // ---- objednávanie na úrad (oddelenia, služby, kalendár)
 const queue = require('./lib/queue')({ route, need, json, HttpError, readJson, db, audit, sec, getSettings });
-require('./lib/booking')({ route, need, json, HttpError, readJson, db, audit, sec, onChange: queue.recalc, onOfficeCancel: queue.officeCancel, tabletAuth: (ctx) => attendanceKiosk.kioskOf(ctx) }); // tablet na úrade = zaregistrovaný kiosk
+require('./lib/booking')({ route, need, json, HttpError, readJson, db, audit, sec, onChange: queue.recalc, onOfficeCancel: queue.officeCancel, tabletAuth: (ctx) => attendanceKiosk.kioskOf(ctx), filesOf: (id) => serviceFiles.filesOf(id), notify: queue.notify }); // tablet na úrade = zaregistrovaný kiosk
+// tlačivá na stiahnutie pri službách (nahrá oddelenie, stiahne ktokoľvek)
+const serviceFiles = require('./lib/service-files')({ route, need, json, HttpError, readBody, db, audit, sec, cfg, checkUpload, clientIp, siteOrigin });
 
 // ---- priestor Zastupiteľstvo (poslanci, starosta, úrad)
 require('./lib/council')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, checkUpload, notify: queue.notify, ledger, backupsDir: cfg.backupsDir });
@@ -664,7 +666,7 @@ require('./lib/podnety')({ route, need, json, HttpError, readJson, readBody, db,
 // ---------------------------------------------------------------- statické súbory
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8' };
-const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html', '/odpady': 'odpady.html', '/kontakty': 'kontakty.html', '/podanie': 'podanie.html', '/kiosk': 'kiosk.html', '/tablet': 'tablet.html' };
+const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html', '/odpady': 'odpady.html', '/kontakty': 'kontakty.html', '/podanie': 'podanie.html', '/kiosk': 'kiosk.html', '/tablet': 'tablet.html', '/tlaciva': 'tlaciva.html' };
 function serveStatic(req, res, pathname) {
   const rel = PAGES[pathname] || pathname.slice(1);
   const file = path.normalize(path.join(PUBLIC_DIR, rel));

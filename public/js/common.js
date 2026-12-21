@@ -123,7 +123,9 @@ async function loadSession() {
 }
 
 function toast(msg, err = false) {
-  let box = $('.toasts'); if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.append(box); }
+  // An open modal dialog sits in the browser's top layer above everything else: the message goes inside it, or it would be hidden behind the blur.
+  const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+  let box = [...host.querySelectorAll(':scope > .toasts')][0]; if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); host.append(box); }
   const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg; box.append(t);
   setTimeout(() => t.remove(), 4500);
 }
