@@ -83,6 +83,7 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Podateľňa úradu: spoločný zoznam, moje oddelenia, pridelené mne | http://localhost:3000/admin#filings |
 | Reporty pre starostu, zástupcu a admina (súhrnné čísla) | http://localhost:3000/admin#reports |
 | Reporty pre poslancov (súhrnné čísla) | http://localhost:3000/zastupitelstvo#reporty |
+| Dochádzka: pracovné kalendáre a nastavenia (zamestnanec, starosta, poverené osoby, admin) | http://localhost:3000/admin#attendance |
 | Kontakty na zamestnancov úradu | http://localhost:3000/kontakty |
 | Kontakty a oddelenia: správa (iba admin) | http://localhost:3000/admin#contacts |
 | Odpady: súčty za obec a môj odpad | http://localhost:3000/odpady |
@@ -134,6 +135,7 @@ lib/waste-owners.js  platitelia (majitelia nádob): občan, podnikateľ – FO, 
 lib/contacts.js      kontakty na zamestnancov s fotkou (súhlas so zverejnením, odstránenie skrytých údajov z fotky)
 lib/filings.js       elektronická podateľňa: podania, spoločný zoznam, prevzatie, pridelenie, posunutie, stavy, odpovede, história
 lib/reports.js       reporty pre vedenie obce a poslancov: iba súhrnné čísla za obdobie, tlač a CSV
+lib/attendance.js    dochádzka zamestnancov (etapa A): kalendáre s platnosťou, úväzky, výnimky, sviatky, druhy času, stravné, poverenia
 lib/imgclean.js      odstránenie skrytých údajov z fotiek (prísne pre kontakty, mierne pre podnety)
 lib/departments.js   oddelenia úradu: správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného
 lib/profile.js       údaje konta občana (typ, meno, adresa v obci, firemné údaje) pri registrácii a v Konte
@@ -213,7 +215,7 @@ Hotové etapy A (podania), B (prílohy, potvrdenie o prijatí) a C (lehoty a upo
 - **Občan** (prihlásený, s overeným e-mailom) vyberie oddelenie alebo *„Neviem – nech to úrad pridelí“* (spoločný zoznam), napíše predmet a text. Dostane číslo `POD-RRRR-NNNN` a **potvrdenie o prijatí** v konte aj e-mailom. V časti *Moje podania* vidí stav, odpovede úradu a môže podanie doplniť (uzavreté už nie). Najviac 10 podaní za hodinu. Anonymné veci ostávajú v podnetoch.
 - **Stavy:** Prijaté → Pridelené → Vybavuje sa → Čaká na občana → Vybavené / Odložené. Pri *Čaká na občana*, *Vybavené* a *Odložené* je povinné odôvodnenie, ktoré občan uvidí. Doplnenie od občana vráti podanie do stavu *Vybavuje sa*.
 - **Zamestnanec** (*Administrácia → Podateľňa*) vidí spoločný zoznam, podania svojich oddelení a podania pridelené jemu, **podania iných oddelení nevidí**. Môže podanie prevziať, prideliť kolegovi, posunúť na iné oddelenie (s povinným dôvodom), odpovedať občanovi, meniť stav a písať interné poznámky (občan ich nevidí).
-- **Starosta a zástupca starostu** vidia všetky podania a môžu ich prideliť alebo posunúť. Podania pre oddelenie *Vedenie obce* (alebo pridelené im) vybavujú sami vrátane odpovede a stavu; ostatné vybavuje zodpovedné oddelenie. Admin môže všetko.
+- **Starosta a zástupca starostu** vidia všetky podania, aj podania iných oddelení (prehľad o úrade). Prevziať, prideliť, posunúť a vybaviť môžu iba podania oddelenia *Vedenie obce*; podania iných oddelení a spoločný zoznam sú pre nich len na čítanie (v detaile je oznam). Podanie iného oddelenia sa nedá prideliť priamo starostovi ani zástupcovi, dá sa iba posunúť na *Vedenie obce* (rozhodnutie PO, 21. 12. 2026). Admin môže všetko.
 - **Upozornenia:** nové podanie pre oddelenie dostanú jeho zamestnanci (pri Vedení obce aj starosta a zástupca); podanie bez oddelenia, alebo pre oddelenie bez zamestnancov s kontom, dostanú všetci zamestnanci, starosta a zástupca. Pri pridelení dostane upozornenie pridelený, pri odpovedi a zmene stavu občan (v konte aj e-mailom).
 - **Nemennosť:** obsah podania a jeho história (prevzatie, pridelenie, posunutie, stavy, odpovede, poznámky) sa nedajú zmazať ani prepísať ani priamym SQL. Podanie sa pri zrušení konta nemaže (úradná evidencia; meno a e-mail podávateľa ostávajú pri podaní). Oddelenie s podaniami sa nedá zmazať.
 - **Prílohy:** občan pri podaní a pri doplnení, úrad pri odpovedi; najviac 5 súborov k jednej správe, každý do 25 MB (PDF, JPG, PNG, DOCX, XLSX, ODT, ODS). Každý súbor sa nahrá samostatne s priebehom a do odoslania sa dá odobrať; neodoslané prílohy sa zmažú po 24 hodinách (najviac 10 neodoslaných na konto, 30 nahratí za hodinu). Server overí, že obsah zodpovedá prípone, a z fotiek odstráni skryté údaje. Po odoslaní je príloha súčasťou podania a nedá sa zmazať, prepísať ani presunúť (poistky v databáze). Stiahnuť ju môže iba podávateľ a zamestnanec, ktorý podanie vidí; vždy ako súbor na stiahnutie, s kontrolou odtlačku SHA-256. Súbory sú v `data/uploads/filings` a sú súčasťou záloh. **Antivírus zatiaľ nie je** – zamestnanci vidia upozornenie; pred ostrým spustením doplniť na serveri (napr. ClamAV).
@@ -238,6 +240,16 @@ Hotové etapy A (podania), B (prílohy, potvrdenie o prijatí) a C (lehoty a upo
   - **Využívanie elektronických služieb** – kontá občanov, termíny online, podania cez podateľňu, podnety od prihlásených, spárovaní platitelia. Návštevníci webu sa nesledujú.
   - **Doprava na vstupoch do obce** – vozidlá spolu, nákladné, priemer za deň, najrušnejší deň; podľa vstupu a po mesiacoch.
 
+## Dochádzka zamestnancov (*Administrácia → Dochádzka*)
+Hotová etapa A (pracovné kalendáre a nastavenia). Ďalšie etapy (kiosk na úrade s QR kódom a PIN-om, plán neprítomností, mesačný výkaz a uzávierka, import do DINES) sú opísané v solution designe.
+- **Dochádzku majú iba kontá s rolou zamestnanec.** Starosta a zástupca starostu ju nemajú (rozhodnutie PO, 21. 12. 2026).
+- **Predvolený kalendár** (Po, Ut, Št 7:30–16:00, St 7:30–18:00, Pi 7:30–13:00, obed 11:30–12:00, spolu 39 h) platí pre každého, kto nemá vlastný rozvrh. Každá zmena je nová verzia s dátumom platnosti; staršie verzie sa neprepisujú.
+- **Pri zamestnancovi:** týždenný pracovný čas (zadáva sa ručne, napr. 37,5 h) a stravné lístky alebo finančný príspevok, s dátumom platnosti; vlastný rozvrh; výnimka na konkrétny deň (iný čas alebo voľný deň, s dôvodom). Ak sa súčet hodín v rozvrhu líši od úväzku, zoznam to vyznačí.
+- **Zoznamy:** dni pracovného pokoja (predvyplnené 2026 a 2027 podľa zákona č. 241/1993 Z. z.; v roku 2026 podľa § 4b nie sú 8. máj a 15. september), druhy času (13 predvolených; nemažú sa, dajú sa premenovať alebo skryť), sadzby stravného s platnosťou (zadá obec).
+- **Pravidlá zmien:** zmena nemôže platiť pred 1. dňom aktuálneho mesiaca; odstrániť sa dá iba zmena, ktorá ešte nezačala platiť.
+- **Kto čo môže:** zamestnanec vidí iba svoje údaje; admin mení všetky nastavenia; starosta a poverené osoby vidia všetkých len na čítanie; **poverenia** (*Schvaľovanie*, *Dochádzka – mzdy*) prideľuje a ruší **iba starosta** – vyberie oddelenie a potom človeka z neho.
+- **Register dochádzky:** poverenia sa zapisujú do samostatného nemenného registra (tabuľka `attendance_ledger`, reťazec odtlačkov, zákaz zmeny a zmazania v databáze). Poslanci ho nevidia (register Zastupiteľstva je oddelený). Kotva v zálohách zatiaľ nie je. Všetky zmeny nastavení sú aj v audite.
+
 ## Kontakty na zamestnancov (`/kontakty`)
 - Stránka **Kontakty** zobrazí zamestnancov podľa oddelení: fotka (alebo iniciály), meno s titulom, pozícia, služobný telefón, mobil a e-mail. Pri oddelení je aj jeho spoločný telefón, e-mail a miesto. Kontakt vo viacerých oddeleniach je v každom z nich. **Oddelenie je pri kontakte povinné**, aby občan vedel, kam píše. Odkaz *Kontakt* v menu vedie sem, úradné hodiny a adresa ostávajú v pätičke.
 - Kontakty oddelenia sú aj pri oddelení v sekcii *Úrad* na úvodnej stránke.
@@ -249,7 +261,7 @@ Hotové etapy A (podania), B (prílohy, potvrdenie o prijatí) a C (lehoty a upo
 - **Oddelenia a úseky** spravuje admin v tej istej záložke (*Kontakty a oddelenia*): názov, popis, čo oddelenie vybavuje, miesto, spoločný telefón a e-mail, ikona, poradie. Predvolené oddelenia podľa obecruskov.sk/kontakt: Vedenie obce, Matrika a evidencia obyvateľov, Stavebný úrad a územný rozvoj, Správa daní a majetku, Sociálna starostlivosť, Školská jedáleň, Prevádzka a údržba obce.
   - *Záložka v sekcii Úrad*: oddelenie sa zobrazí aj na úvodnej stránke a pri objednávaní termínu (predvolene iba Matrika, Stavebný úrad a Správa daní a majetku). Ostatné sú iba na stránke Kontakty.
   - *Zobraziť na webe*: skryté oddelenie ani jeho kontakty nie sú verejné.
-  - **Zmazať sa dá iba nepoužívané oddelenie** (bez kontaktov, zamestnancov a služieb); používané sa dá skryť. Adresa oddelenia (napr. `/#matrika`) sa pri premenovaní nemení.
+  - **Zmazať sa dá iba nepoužívané oddelenie** (bez kontaktov, zamestnancov, služieb, podaní a poverených osôb dochádzky); používané sa dá skryť. Adresa oddelenia (napr. `/#matrika`) sa pri premenovaní nemení.
   - Predvolené oddelenia sa vytvoria iba do prázdnej databázy, zmazané oddelenie sa pri reštarte nevráti.
 
 ## Oddelenia a objednávanie (v štýle Reservio)

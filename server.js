@@ -645,6 +645,9 @@ const wasteOwners = require('./lib/waste-owners')({ route, need, json, HttpError
 require('./lib/filings')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, checkUpload, notify: queue.notify, mailer, getSettings, siteOrigin });
 require('./lib/reports')({ route, need, json, HttpError, db, audit, feeFor }); // reporty pre vedenie obce a poslancov (iba súhrnné čísla)
 
+// ---- dochádzka zamestnancov (etapa A: pracovné kalendáre a nastavenia); vlastný nemenný register, poslanci ho nevidia
+require('./lib/attendance')({ route, need, json, HttpError, readJson, db, audit, sec, ledger: require('./lib/ledger').create(db, 'attendance_ledger') });
+
 // ---- kontakty na zamestnancov s fotkou a oddelenia úradu (spravuje admin)
 require('./lib/departments')({ route, need, json, HttpError, readJson, db, audit, sec });
 require('./lib/contacts')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg });

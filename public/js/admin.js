@@ -5,6 +5,7 @@ const TABS = [
   ['calendar', 'Kalendár objednávok', 'calendar', ['admin', 'employee']],
   ['services', 'Služby na objednanie', 'list', ['admin', 'employee']],
   ['hours', 'Pracovný čas', 'clock', ['admin', 'employee']],
+  ['attendance', 'Dochádzka', 'calendar', ['admin', 'employee', 'mayor']], // starosta a zástupca dochádzku nemajú; starosta prideľuje poverenia
   ['overview', 'Prehľad', 'grid', ['admin', 'editor']],
   ['documents', 'Dokumenty', 'doc', ['admin', 'editor']],
   ['news', 'Aktuality', 'news', ['admin', 'editor']],
