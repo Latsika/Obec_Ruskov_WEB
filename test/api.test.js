@@ -135,6 +135,7 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   assert.strictEqual((await dep.call('POST', '/api/invite/accept', { token, password: 'zelene pole pri lese 9', consent: true })).status, 400, 'odkaz je jednorazový');
   // 7) podnet bez prihlásenia → Zastupiteľstvo, sledovanie podľa kódu a kľúča
   const form = (await anon.call('GET', '/api/podnety/form')).data;
+  assert.ok(['Pochvala', 'Žiadosť o odstránenie'].every((c) => form.categories.includes(c)), 'podnet: pochvala a žiadosť o odstránenie');
   assert.strictEqual((await anon.call('POST', '/api/podnety', { token: form.token, subject: 'Rýchly robot', body: 'xxxxxxxxxxxx' })).status, 400, 'príliš rýchle odoslanie = robot');
   await new Promise((r) => setTimeout(r, 3200));
   assert.strictEqual((await anon.call('POST', '/api/podnety', { token: form.token, website: 'spam', subject: 'Spam', body: 'xxxxxxxxxxxx' })).status, 400, 'skryté pole');
@@ -176,7 +177,7 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   assert.strictEqual((await varga.call('POST', '/api/staff/services', { ...svcBody, department_id: matrikaId })).status, 403, 'na cudzom oddelení nie');
   assert.strictEqual((await matrikarka.call('PUT', `/api/staff/services/${svc.data.id}`, { ...svcBody, department_id: stavebny })).status, 404);
   // telefonická objednávka u Vargu na službu Stavebného úradu
-  const avail = (await varga.call('GET', `/api/booking/availability?service=${svc.data.id}&days=21`)).data.days.find((d) => d.free > 0);
+  const avail = (await varga.call('GET', `/api/booking/availability?service=${svc.data.id}&days=21`)).data.days.find((d) => d.free > 2); // enough free times also late in the day
   const slot = (await varga.call('GET', `/api/booking/slots?service=${svc.data.id}&date=${avail.date}`)).data.slots[0];
   const phone = await varga.call('POST', '/api/staff/bookings', { service_id: svc.data.id, date: avail.date, time: slot.time, guest_name: 'Telefonický Občan' });
   assert.strictEqual(phone.status, 201, JSON.stringify(phone.data));
@@ -961,7 +962,7 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   const kt2 = (await kiosk('', '/api/kiosk/pair', { code: kNew2.data.code })).data.token;
   const tDeps = (await (await fetch(B + '/api/departments')).json()).departments;
   const tSvc = tDeps.flatMap((d) => d.services).find((x) => x.staff.length && !x.qty_enabled);
-  const tDays = (await (await fetch(B + `/api/booking/availability?service=${tSvc.id}&days=15`)).json()).days.filter((x) => x.free);
+  const tDays = (await (await fetch(B + `/api/booking/availability?service=${tSvc.id}&days=15`)).json()).days.filter((x) => x.free > 2); // enough free times also late in the day
   assert.ok(tDays.length >= 3, 'tablet má voľné dni');
   const tSlot = async (d) => (await (await fetch(B + `/api/booking/slots?service=${tSvc.id}&date=${d}`)).json()).slots[0].time;
   const tBody = async (d, extra) => ({ service_id: tSvc.id, date: d, time: await tSlot(d), name: 'Anna Tabletová', phone: '0901 234 567', info_ack: true, docs_ack: true, ...extra });
@@ -1009,5 +1010,7 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   assert.ok(rawF.prepare('SELECT deleted_at FROM service_files WHERE id = ?').get(form1.data.file.id).deleted_at, 'záznam ostáva, iba skrytý');
   rawF.close();
   assert.strictEqual((await fetch(B + '/podanie')).status, 200, 'stránka Podateľňa');
+  const hub = await (await fetch(B + '/napiste')).text();
+  assert.ok(hub.includes('href="/podanie"') && hub.includes('href="/podnet"'), 'rozcestník Napíšte obci');
   console.log('✓ API: telefonická objednávka na iné oddelenie alebo ku kolegovi (adresár bez objednávok, upozornenie kolegu bez údajov občana), tlačivá k službám (nahrá oddelenie, stiahne ktokoľvek, kontrola formátu, QR kód pre tablet), tablet na úrade (objednávka bez konta iba zo zaregistrovaného tabletu, meno + telefón, limity), dochádzka etapa B (registrácia kiosku, QR z mobilu na jedno použitie + PIN so zablokovaním, tlačená karta, kto je na úrade, žiadosti a doplnené záznamy so schválením a registrom, odpracovaný čas bez obeda, nemennosť, uchovávanie 5 – 10 rokov, export GDPR, kamera iba na kiosku), dochádzka etapa A (kalendáre s platnosťou, úväzky, vlastný rozvrh, výnimky, sviatky podľa zákona, druhy času, stravné, poverenia iba starostom s registrom mimo Zastupiteľstva), reporty pre vedenie a poslancov (iba súhrnné čísla, oprávnenia, obdobie, CSV, audit), podateľňa (lehoty a pripomienky, prehľad pre vedenie, export pre registratúru, prílohy s kontrolou a nemennosťou, potvrdenie o prijatí s odtlačkom, oddelenie alebo spoločný zoznam, prevzatie, posunutie, odpoveď a doplnenie, stavy, zástupca starostu, nemenná história), oddelenia (správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného), kontakty na zamestnancov (iba admin, povinné oddelenie, fotka so súhlasom bez skrytých údajov, zakódovaný e-mail), odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob, podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a paušál, párovací kód (domácnosť, prevádzky s rovnakým IČO, upozornenie, odpojenie občanom, obmedzenie pokusov), registrácia s typom, adresou a kódom, Moje údaje, návrhy spárovania, import platiteľov z CSV, menovci st./ml., spárovanie a odpojenie kont, priradenie nádob, výmena čipu, veľkosti, ceny, preplatok a nedoplatok), odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
 })().catch((e) => { console.error('✗', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });

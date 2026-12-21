@@ -1,6 +1,7 @@
 'use strict';
 /* Forms of one bookable service to download (/tlaciva?sluzba=<id>); the office tablet shows this page as a QR code. */
-(async () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  await initCommon();
   const box = $('#forms');
   const id = new URLSearchParams(location.search).get('sluzba');
   if (!/^\d+$/.test(id || '')) { box.innerHTML = '<p class="muted">Tlačivá nájdete pri výbere služby v <a href="/objednat">objednávaní na úrad</a>.</p>'; return; }
@@ -13,4 +14,4 @@
   } catch (err) {
     box.innerHTML = `<p class="muted">${h(err.message || 'Tlačivá sa nepodarilo načítať.')}</p>`;
   }
-})();
+});

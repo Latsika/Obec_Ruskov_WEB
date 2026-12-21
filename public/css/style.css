@@ -788,3 +788,11 @@ body.tablet { overflow: hidden; }
 .pb-done { text-align: center; }
 .pb-code { font: 700 2rem var(--sans); letter-spacing: .08em; color: var(--green); margin: .3rem 0 .8rem; }
 #pb-days .dates-scroll { grid-auto-columns: minmax(58px, 1fr); }
+/* Napíšte obci: official matter vs. community report */
+.write-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.2rem; margin: 1rem 0 2rem; }
+.write-card { display: flex; flex-direction: column; gap: .4rem; padding: 1.6rem; }
+.write-card h2 { margin: 0; font-size: 1.5rem; }
+.write-card ul { margin: .3rem 0 1rem; padding-left: 1.2rem; color: var(--muted, inherit); }
+.write-card li { margin: .2rem 0; }
+.write-card .btn { margin-top: auto; align-self: flex-start; }
+.switch-hint { margin-top: .4rem; }

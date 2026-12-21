@@ -135,7 +135,7 @@ function applyTheme(t) { document.documentElement.dataset.theme = t; try { local
 (() => { let t; try { t = localStorage.getItem('theme'); } catch {} applyTheme(t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')); })();
 
 // ---------- Hlavička a pätička ----------
-const NAV = [['/#sluzby', 'Služby'], ['/#oddelenia', 'Úrad'], ['/#dokumenty', 'Úradná tabuľa'], ['/#transparentnost', 'Transparentnosť'], ['/#kamery', 'Kamery'], ['/odpady', 'Odpady'], ['/podanie', 'Podateľňa'], ['/podnet', 'Podnet'], ['/kontakty', 'Kontakt']];
+const NAV = [['/#sluzby', 'Služby'], ['/#oddelenia', 'Úrad'], ['/#dokumenty', 'Úradná tabuľa'], ['/#transparentnost', 'Transparentnosť'], ['/#kamery', 'Kamery'], ['/odpady', 'Odpady'], ['/napiste', 'Napíšte obci'], ['/kontakty', 'Kontakt']];
 function renderHeader() {
   const el = $('#site-header'); if (!el) return;
   const u = session.user;
@@ -248,7 +248,7 @@ async function renderFooter() {
     <div><a class="brand" href="/">${CREST}<div><b>${h(s.municipality || 'Obec Ruskov')}</b><span>Obecný úrad</span></div></a>
       <p class="small footer-addr">${h(s.address || '')}<br>Tel.: ${h(s.phone || '')}<br>E-mail: ${h(s.email || '')}<br>IČO: ${h(s.ico || '')}</p></div>
     <div><h4>Úradné hodiny</h4><div class="hours">${Object.entries(days).map(([d, n]) => `<span class="${+d === today ? 'today' : ''}">${n}</span><span class="${+d === today ? 'today' : ''}">${h(s.office_hours?.[d] || '')}</span>`).join('')}</div></div>
-    <div><h4>Obec</h4><ul><li><a href="/kontakty">Kontakty na zamestnancov</a></li><li><a href="/#dokumenty">Úradná tabuľa</a></li><li><a href="/#transparentnost">Zmluvy a faktúry</a></li><li><a href="/#aktuality">Aktuality</a></li><li><a href="/#kamery">Kamery</a></li><li><a href="/podnet">Podať podnet</a></li></ul></div>
+    <div><h4>Obec</h4><ul><li><a href="/kontakty">Kontakty na zamestnancov</a></li><li><a href="/#dokumenty">Úradná tabuľa</a></li><li><a href="/#transparentnost">Zmluvy a faktúry</a></li><li><a href="/#aktuality">Aktuality</a></li><li><a href="/#kamery">Kamery</a></li><li><a href="/podanie">Elektronická podateľňa</a></li><li><a href="/podnet">Podať podnet</a></li></ul></div>
     <div><h4>Právne</h4><ul><li><a href="/ochrana-udajov">Ochrana osobných údajov</a></li><li><a href="/ochrana-udajov#cookies">Cookies</a></li><li><a href="/ochrana-udajov#pristupnost">Vyhlásenie o prístupnosti</a></li><li><a href="/ochrana-udajov#kamery">Kamerový systém</a></li></ul></div>
   </div><div class="footer-bottom"><span>© ${new Date().getFullYear()} ${h(s.municipality || 'Obec Ruskov')}</span><span><button class="btn btn-ghost btn-sm install-btn" data-install hidden>Nainštalovať ako aplikáciu</button> Bez reklamných a analytických cookies · Údaje uložené v EÚ</span></div></div>`;
   if (installEvt) $$('[data-install]').forEach((b) => { b.hidden = false; });
@@ -267,7 +267,7 @@ function cookieNotice() {
 const PALETTE_STATIC = [
   ['Úradná tabuľa', '/#dokumenty', 'Sekcia'], ['Zmluvy, faktúry, objednávky', '/#transparentnost', 'Sekcia'], ['Tlačivá na stiahnutie', '/#dokumenty', 'Sekcia'],
   ['Kamery v obci', '/#kamery', 'Sekcia'], ['Sčítanie dopravy', '/#doprava', 'Sekcia'], ['Kontakty na zamestnancov úradu', '/kontakty', 'Sekcia'], ['Úradné hodiny a adresa úradu', '/#kontakt', 'Sekcia'],
-  ['Objednať sa na úrad', '/objednat', 'Služba'], ['Podateľňa – podať na úrad, moje podania', '/podanie', 'Služba'], ['Podať podnet (aj anonymne)', '/podnet', 'Služba'], ['Odpady – koľko sa vyzbieralo, môj odpad', '/odpady', 'Služba'], ['Sledovať podnet', '/podnet', 'Služba'], ['Matrika', '/#matrika', 'Oddelenie'], ['Stavebný úrad', '/#stavebny-urad', 'Oddelenie'], ['Správa daní a majetku', '/#dane-majetok', 'Oddelenie'], ['Prihlásenie / registrácia', '/prihlasenie', 'Účet'], ['Môj účet a moje údaje', '/ucet', 'Účet'], ['Ochrana osobných údajov', '/ochrana-udajov', 'GDPR'],
+  ['Objednať sa na úrad', '/objednat', 'Služba'], ['Napíšte obci – úradná vec alebo podnet', '/napiste', 'Služba'], ['Podateľňa – úradná vec (matrika, stavebný úrad, dane), moje podania', '/podanie', 'Služba'], ['Podať podnet – porucha, neporiadok, nápad, pochvala (aj anonymne)', '/podnet', 'Služba'], ['Odpady – koľko sa vyzbieralo, môj odpad', '/odpady', 'Služba'], ['Sledovať podnet', '/podnet', 'Služba'], ['Matrika', '/#matrika', 'Oddelenie'], ['Stavebný úrad', '/#stavebny-urad', 'Oddelenie'], ['Správa daní a majetku', '/#dane-majetok', 'Oddelenie'], ['Prihlásenie / registrácia', '/prihlasenie', 'Účet'], ['Môj účet a moje údaje', '/ucet', 'Účet'], ['Ochrana osobných údajov', '/ochrana-udajov', 'GDPR'],
 ];
 function initPalette() {
   const dlg = document.createElement('dialog'); dlg.className = 'palette'; dlg.setAttribute('aria-label', 'Vyhľadávanie');

@@ -71,6 +71,7 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 |---|---|
 | Úvod | http://localhost:3000/ |
 | Objednanie na úrad | http://localhost:3000/objednat |
+| Napíšte obci: rozcestník úradná vec (podateľňa) alebo podnet | http://localhost:3000/napiste |
 | Podať a sledovať podnet (bez prihlásenia) | http://localhost:3000/podnet |
 | Prihlásenie a registrácia | http://localhost:3000/prihlasenie |
 | Konto občana (termíny, upozornenia, GDPR) | http://localhost:3000/ucet |
@@ -214,6 +215,13 @@ Rolu nastavuje admin v časti *Používatelia a role*. Zmena roly alebo zablokov
 - Zamestnanec bez oddelenia nemôže vytvárať služby.
 - **Odobratie oddelenia** nezruší existujúce rezervácie. Zamestnanec sa odoberie zo služieb toho oddelenia (nové termíny mu nepribudnú) a admin dostane zoznam jeho budúcich termínov, ktoré treba presunúť na kolegu.
 - Každá zmena priradenia sa zapíše do auditu.
+
+## Napíšte obci (`/napiste`)
+Jedna položka v hornej ponuke namiesto dvoch (rozhodnutie PO, 21. 12. 2026). Rozcestník oddeľuje dve rôzne veci:
+- **Úradná vec → podateľňa** (`/podanie`): matrika, stavebný úrad, dane a poplatky, žiadosti, oznámenia a otázky na úrad. Iba s prihlásením (konto s overeným e-mailom); neprihlásený vidí vysvetlenie a tlačidlo na prihlásenie alebo registráciu. Stránka ostáva viditeľná aj pre neprihlásených, aby občan zistil, že úradné veci sa dajú vybaviť elektronicky.
+- **Podnet z obce** (`/podnet`): porucha, neporiadok, žiadosť o odstránenie niečoho, nápad, pochvala; bez prihlásenia, aj anonymne. Podnet nie je úradné podanie.
+
+Obe stránky na seba navzájom odkazujú („Vybavujete úradnú vec? …“ / „Chcete nahlásiť poruchu? …“). Na overenie s obcou alebo DPO: či a ako na stránke podateľne uviesť, že podanie cez portál nenahrádza úradné elektronické podanie cez slovensko.sk s elektronickým podpisom.
 
 ## Elektronická podateľňa (`/podanie`)
 Hotové etapy A (podania), B (prílohy, potvrdenie o prijatí) a C (lehoty a upozornenia, prehľad pre vedenie, export pre registratúru).
@@ -364,7 +372,7 @@ Priestor je neverejný, nezobrazuje sa vo vyhľadávaní a nie je dostupný bez 
 ## Podnety občanov (bez prihlásenia)
 
 Na stránke `/podnet` podá podnet ktokoľvek, aj anonymne:
-- Vyplní kategóriu, predmet, popis a miesto. Môže priložiť fotku alebo PDF, z fotky sa automaticky odstráni GPS poloha a údaje o telefóne.
+- Vyplní kategóriu (cesty a doprava, verejný poriadok a bezpečnosť, životné prostredie a zeleň, odpady, osvetlenie, žiadosť o odstránenie, návrh pre zastupiteľstvo, pochvala, iné), predmet, popis a miesto. Môže priložiť fotku alebo PDF, z fotky sa automaticky odstráni GPS poloha a údaje o telefóne.
 - Kontakt je nepovinný. Vidí ho iba starosta a obecný úrad, poslanci nie.
 - Občan dostane **kód a kľúč** (napr. `PN-2026-0007`). Podľa nich sleduje stav, odôvodnenia a odpoveď obce. Kľúč je v databáze uložený iba ako hash.
 

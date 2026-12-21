@@ -8,7 +8,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const app = $('#filing-app');
   if (!session.user) {
     app.innerHTML = `<section class="panel stack"><h3>Prihláste sa</h3>
-      <p>Podanie môže poslať iba prihlásený používateľ s overeným e-mailom, aby vám úrad vedel odpovedať. Anonymne môžete <a href="/podnet">podať podnet</a> (napr. výtlk alebo nesvietiacu lampu).</p>
+      <p>Podateľňa slúži na úradné veci. Podanie môže poslať iba prihlásený používateľ s overeným e-mailom, aby úrad vedel, kto žiada, a mohol vám odpovedať. Konto si založíte za pár minút.</p>
+      <p>Na poruchu, neporiadok, nápad alebo pochvalu prihlásenie netreba: <a href="/podnet">podajte podnet</a>, aj anonymne.</p>
       <p><a class="btn btn-primary" href="/prihlasenie">Prihlásiť sa alebo zaregistrovať</a></p></section>`;
     return;
   }
