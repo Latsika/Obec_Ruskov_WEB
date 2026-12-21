@@ -330,9 +330,9 @@ VIEWS.hours = async function () {
       <td><input type="time" class="s2" value="${b?.start || ''}" step="900"> – <input type="time" class="e2" value="${b?.end || ''}" step="900"></td></tr>`; }).join('')}
     </tbody></table></div><p class="block-sm"><button class="btn btn-primary">Uložiť pracovný čas</button></p></form>
     <div class="split">
-      <div class="panel"><h3>Neprítomnosť (dovolenka, PN, školenie)</h3>
-        <form class="inline" id="to-form"><div class="field"><label for="to-date">Dátum</label><input type="date" id="to-date" min="${todayStr()}" required></div><div class="field"><label for="to-reason">Dôvod</label><input id="to-reason" placeholder="dovolenka"></div><button class="btn btn-primary">Pridať</button></form>
-        <div class="stack block-sm">${data.timeOff.map((t) => `<div class="svc-card"><span>${h(fmtDay(t.date))} <small class="muted">${h(t.reason)}</small></span><button class="btn btn-danger btn-sm" data-to="${t.id}">Odstrániť</button></div>`).join('') || '<p class="muted small">Žiadne plánované neprítomnosti.</p>'}</div></div>
+      <div class="panel"><h3>Neprítomnosť</h3>
+        <p class="small muted">Dovolenku, lekára a iné neprítomnosti plánujete v časti <a href="#attendance">Dochádzka → Plán neprítomností</a>. V týchto dňoch a hodinách vám systém termíny neponúka.</p>
+        <div class="stack block-sm">${data.absences.map((t) => `<div class="svc-card"><span>${h(fmtDay(t.date_from))}${t.date_to !== t.date_from ? ` – ${h(fmtDay(t.date_to))}` : ''} <small class="muted">${t.part === 'hours' ? `${h(t.start)} – ${h(t.end)}` : t.part === 'am' ? 'dopoludnia' : t.part === 'pm' ? 'popoludní' : 'celý deň'}</small></span></div>`).join('') || '<p class="muted small">Žiadne plánované neprítomnosti.</p>'}</div></div>
       <div class="panel"><h3>Dni, keď je úrad zatvorený</h3>
         ${isAdmin ? `<form class="inline" id="cl-form"><div class="field"><label for="cl-date">Dátum</label><input type="date" id="cl-date" required></div><div class="field"><label for="cl-reason">Dôvod</label><input id="cl-reason" placeholder="sviatok"></div><button class="btn btn-primary">Pridať</button></form>` : '<p class="small muted">Spravuje administrátor.</p>'}
         <div class="stack block-sm">${data.closures.map((c) => `<div class="svc-card"><span>${h(fmtDay(c.date))} <small class="muted">${h(c.reason)}</small></span>${isAdmin ? `<button class="btn btn-danger btn-sm" data-cl="${c.date}">Odstrániť</button>` : ''}</div>`).join('') || '<p class="muted small">Žiadne.</p>'}</div></div>
@@ -347,13 +347,8 @@ VIEWS.hours = async function () {
     }
     await api('/api/staff/hours', { method: 'PUT', body: { user_id: data.user_id, hours } }); toast('Pracovný čas uložený.');
   }));
-  $('#to-form').addEventListener('submit', guard(async () => {
-    const r = await api('/api/staff/timeoff', { method: 'POST', body: { user_id: data.user_id, date: $('#to-date').value, reason: $('#to-reason').value } });
-    if (r.warning) toast(r.warning, true); else toast('Neprítomnosť pridaná.'); show('hours');
-  }));
   $('#cl-form')?.addEventListener('submit', guard(async () => { await api('/api/admin/closures', { method: 'POST', body: { date: $('#cl-date').value, reason: $('#cl-reason').value } }); show('hours'); }));
   main().addEventListener('click', guard(async (e) => {
-    const t = e.target.closest('[data-to]'); if (t) { await api('/api/staff/timeoff/' + t.dataset.to, { method: 'DELETE' }); show('hours'); }
     const c = e.target.closest('[data-cl]'); if (c) { await api('/api/admin/closures/' + c.dataset.cl, { method: 'DELETE' }); show('hours'); }
   }));
 };

@@ -84,7 +84,7 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Podateľňa úradu: spoločný zoznam, moje oddelenia, pridelené mne | http://localhost:3000/admin#filings |
 | Reporty pre starostu, zástupcu a admina (súhrnné čísla) | http://localhost:3000/admin#reports |
 | Reporty pre poslancov (súhrnné čísla) | http://localhost:3000/zastupitelstvo#reporty |
-| Dochádzka: kalendáre, nastavenia, môj kód na kiosk, kto je na úrade, doplnené záznamy, kiosky (zamestnanec, starosta, zástupca, poverené osoby, admin) | http://localhost:3000/admin#attendance |
+| Dochádzka: kalendáre, nastavenia, môj kód na kiosk, kto je na úrade, doplnené záznamy, plán neprítomností a schvaľovanie, PN a dovolenky, kto chýba, kiosky (zamestnanec, starosta, zástupca, poverené osoby, admin) | http://localhost:3000/admin#attendance |
 | Dochádzka: kiosk na tablete (registrácia kódom od admina) | http://localhost:3000/kiosk |
 | Tablet na úrade: Objednať sa bez konta + Dochádzka (registrácia kódom od admina) | http://localhost:3000/tablet |
 | Tlačivá k službe na stiahnutie (sem vedie QR kód z tabletu) | http://localhost:3000/tlaciva?sluzba=1 |
@@ -141,6 +141,7 @@ lib/filings.js       elektronická podateľňa: podania, spoločný zoznam, prev
 lib/reports.js       reporty pre vedenie obce a poslancov: iba súhrnné čísla za obdobie, tlač a CSV
 lib/attendance.js    dochádzka zamestnancov (etapa A): kalendáre s platnosťou, úväzky, výnimky, sviatky, druhy času, stravné, poverenia
 lib/attendance-kiosk.js dochádzka (etapa B): kiosk, QR + PIN, karta, záznamy, doplnené záznamy so schválením, doba uchovávania
+lib/attendance-absences.js dochádzka (etapa C): plán neprítomností, schvaľovanie, PN/OČR, nárok na dovolenku, šifrované doklady, kto chýba
 lib/imgclean.js      odstránenie skrytých údajov z fotiek (prísne pre kontakty, mierne pre podnety)
 lib/departments.js   oddelenia úradu: správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného
 lib/profile.js       údaje konta občana (typ, meno, adresa v obci, firemné údaje) pri registrácii a v Konte
@@ -254,11 +255,11 @@ Hotové etapy A (podania), B (prílohy, potvrdenie o prijatí) a C (lehoty a upo
   - **Doprava na vstupoch do obce** – vozidlá spolu, nákladné, priemer za deň, najrušnejší deň; podľa vstupu a po mesiacoch.
 
 ## Dochádzka zamestnancov (*Administrácia → Dochádzka*)
-Hotové etapy A (pracovné kalendáre a nastavenia) a B (kiosk na úrade). Ďalšie etapy (plán neprítomností, mesačný výkaz a uzávierka, import do DINES, kiosk bez siete) sú opísané v solution designe.
+Hotové etapy A (pracovné kalendáre a nastavenia), B (kiosk na úrade) a C (plán neprítomností). Ďalšie etapy (mesačný výkaz a uzávierka, import do DINES, kiosk bez siete) sú opísané v solution designe.
 - **Dochádzku majú iba kontá s rolou zamestnanec.** Starosta a zástupca starostu ju nemajú (rozhodnutie PO, 21. 12. 2026).
 - **Predvolený kalendár** (Po, Ut, Št 7:30–16:00, St 7:30–18:00, Pi 7:30–13:00, obed 11:30–12:00, spolu 39 h) platí pre každého, kto nemá vlastný rozvrh. Každá zmena je nová verzia s dátumom platnosti; staršie verzie sa neprepisujú.
 - **Pri zamestnancovi:** týždenný pracovný čas (zadáva sa ručne, napr. 37,5 h) a stravné lístky alebo finančný príspevok, s dátumom platnosti; vlastný rozvrh; výnimka na konkrétny deň (iný čas alebo voľný deň, s dôvodom). Ak sa súčet hodín v rozvrhu líši od úväzku, zoznam to vyznačí.
-- **Zoznamy:** dni pracovného pokoja (predvyplnené 2026 a 2027 podľa zákona č. 241/1993 Z. z.; v roku 2026 podľa § 4b nie sú 8. máj a 15. september), druhy času (13 predvolených; nemažú sa, dajú sa premenovať alebo skryť), sadzby stravného s platnosťou (zadá obec).
+- **Zoznamy:** dni pracovného pokoja (predvyplnené 2026 a 2027 podľa zákona č. 241/1993 Z. z.; v roku 2026 podľa § 4b nie sú 8. máj a 15. september), druhy času (15 predvolených; nemažú sa, dajú sa premenovať alebo skryť; pravidlo a jednotku pre plán neprítomností má každý druh pevne nastavené – pozri etapu C), sadzby stravného s platnosťou (zadá obec).
 - **Pravidlá zmien:** zmena nemôže platiť pred 1. dňom aktuálneho mesiaca; odstrániť sa dá iba zmena, ktorá ešte nezačala platiť.
 - **Kto čo môže:** zamestnanec vidí iba svoje údaje; admin mení všetky nastavenia; starosta a poverené osoby vidia všetkých len na čítanie; **poverenia** (*Schvaľovanie*, *Dochádzka – mzdy*) prideľuje a ruší **iba starosta** – vyberie oddelenie a potom človeka z neho.
 - **Register dochádzky:** poverenia sa zapisujú do samostatného nemenného registra (tabuľka `attendance_ledger`, reťazec odtlačkov, zákaz zmeny a zmazania v databáze). Poslanci ho nevidia (register Zastupiteľstva je oddelený). Kotva v zálohách zatiaľ nie je. Všetky zmeny nastavení sú aj v audite.
@@ -274,6 +275,18 @@ Hotové etapy A (pracovné kalendáre a nastavenia) a B (kiosk na úrade). Ďal�
 - **Nemennosť a uchovávanie:** záznamy sa nedajú zmeniť (databázový trigger). Uchovávajú sa **5 rokov** po skončení roka (rozhodnutie PO, 21. 12. 2026; admin môže nastaviť 5 – 10 rokov), potom sa automaticky zmažú. Databáza nedovolí zmazať záznam mladší ako 5 rokov.
 - **GDPR:** záznamy a žiadosti zamestnanca sú v exporte *Moje údaje*. Konto so záznamami dochádzky si zamestnanec nezmaže sám (záznamy sa musia uchovať); konto deaktivuje admin.
 - **Zatiaľ nie je:** práca kiosku bez siete (etapa B2), skúška čítania QR na skutočnom tablete.
+
+### Etapa C – plán neprítomností (*Dochádzka → Plán neprítomností*)
+Rozsah schválil PO 21. 12. 2026. Neprítomnosť sa už nezadáva v Objednávkach; staré záznamy z objednávania sa pri prechode na verziu databázy 26 preniesli ako schválené (s „dovolenkou“ v dôvode ako *Dovolenka*, inak ako *Iná neprítomnosť*).
+- **Druhy a pravidlá:** dovolenku (po dňoch alebo poldňoch), čerpanie náhradného voľna, neplatené voľno, služobnú cestu, prácu z domu a inú neprítomnosť **schvaľuje** starosta, zástupca starostu alebo osoba poverená *Schvaľovaním*. Lekára, sprevádzanie k lekárovi a prekážku v práci zamestnanec **iba oznámi** v hodinách od – do a priloží doklad. **PN a OČR** zapisuje starosta alebo osoba poverená *Dochádzkou – mzdy* (s číslom ePN z eSlužieb Sociálnej poisťovne alebo so skenom papierovej PN). Starosta dochádzku nemá; jeho záznamy sú informatívne.
+- **Termíny pre občanov** blokuje už podaná žiadosť (celý deň, dopoludnie, popoludnie alebo hodiny); po zamietnutí, stiahnutí alebo zrušení sa uvoľnia. Ak sú v tom čase objednaní občania, zamestnanec aj schvaľovateľ uvidia ich zoznam s kódom termínu na presun.
+- **Stiahnutie a zrušenie:** neschválenú žiadosť zamestnanec stiahne kedykoľvek; schválenú pred začiatkom iba požiada o zrušenie a schvaľovateľ súhlasí alebo ju ponechá; po začatí ju opraví iba schvaľovateľ s dôvodom. Vlastnú žiadosť vybavuje iná osoba. Všetko ide do registra dochádzky – bez druhu neprítomnosti a poznámok (tie sú iba v odtlačku).
+- **Dovolenka:** nárok a prenesené dni na rok zadáva mzdová agenda (portál nárok nepočíta). Zamestnanec vidí zostatok za tento rok a, keď už existuje nárok alebo žiadosti, aj za budúci; pri prečerpaní dostane upozornenie. Pracovné dni sa počítajú podľa rozvrhu zamestnanca bez sviatkov.
+- **Doklady** (PDF, JPG, PNG, do 10 MB, najviac 5 k jednej neprítomnosti) sú v `uploads/att-docs` **zašifrované** (AES-256-GCM). Otvoriť ich môže iba zamestnanec, starosta a mzdová agenda; každé otvorenie je v audite. Kto doklad nahral, môže ho odstrániť. Mažú sa 5 rokov po skončení roka neprítomnosti (konečnú lehotu potvrdí obec alebo DPO); záznamy o neprítomnosti podľa doby uchovávania dochádzky (5 – 10 rokov).
+- **Kľúč na šifrovanie dokladov:** `FILES_ENCRYPTION_KEY` (64 hex znakov). Ak nie je nastavený, pri prvom doklade sa vytvorí súbor `data/secrets/files.key`. **Kľúč nie je v zálohách** – jeho kópiu uložte mimo servera, inak sa doklady zo zálohy neobnovia.
+- **Kto chýba:** všetci zamestnanci, starosta, zástupca a admin vidia, kto a kedy chýba (po 31 dňoch šípkami) – nikdy nie dôvod.
+- **Pravidlá z implementácie:** jeden záznam neprechádza cez Nový rok (zadá sa ako dve časti); vlastné žiadosti a oznámenia najviac 31 dní dozadu a rok dopredu, najviac 60 dní v jednom zázname; mzdová agenda a opravy najviac rok dozadu; vlastnú PN osoby z mzdovej agendy zapisuje iná oprávnená osoba. Neprítomnosti, nárok na dovolenku a názvy dokladov sú v exporte *Moje údaje*.
+- **Obmedzenia:** pracovníci s rolou admin, ktorí obsluhujú objednávky, si neprítomnosť zadať nemôžu; admin pri druhoch času zatiaľ nevidí ani nemení pravidlo a jednotku (nový druh sa schvaľuje a zadáva po celých dňoch); prenesené staré záznamy majú vždy 1 deň, aj keď išlo o nepracovný deň.
 
 ### Tablet na úrade (`/tablet`)
 Jeden tablet pri vchode slúži občanom aj zamestnancom (rozhodnutie PO, 21. 12. 2026).
@@ -313,7 +326,7 @@ Rezervácia dostane kód, dá sa stiahnuť do kalendára (.ics) a v *Môj účet
 
 **Zamestnanec** (`/admin`):
 - vytvára služby s časom potrebným na vybavenie (5 – 240 min) a voliteľnou prestávkou po termíne; určí, kto ich vybavuje, čo si má občan priniesť a aký je poplatok,
-- nastavuje si pracovný čas pre stránky (dva bloky denne, napr. pred obedom a po obede) a neprítomnosť,
+- nastavuje si pracovný čas pre stránky (dva bloky denne, napr. pred obedom a po obede); neprítomnosť plánuje v *Dochádzke* a v tom čase mu systém termíny neponúka,
 - vidí týždenný kalendár oddelenia, označí termín ako *Vybavené* alebo *Neprišiel*, prípadne termín zruší s dôvodom,
 - zapíše telefonickú alebo osobnú objednávku aj bez konta občana – **na ktorékoľvek oddelenie alebo ku konkrétnemu kolegovi** (občan sa mohol dovolať na zlé číslo; rozhodnutie PO, 21. 12. 2026). Formulár ukáže pás 14 dní s počtom voľných termínov z kalendára vybraného kolegu alebo oddelenia (šípkami o 14 dní) a voľné časy. Po zápise ostane v okne kód, termín a čo si má občan priniesť, aby ich pracovník prečítal občanovi. Vybraný kolega (pri „ktokoľvek“ všetci, ktorí službu vybavujú) dostane upozornenie v portáli – kto objednávku zapísal, bez mena a telefónu občana. Objednávku potom vidí a spravuje iba oddelenie, ktorému patrí; pracovník iného oddelenia vidí iba voľné časy, nie cudzie objednávky,
 - nahrá k službe **tlačivá na stiahnutie** (pozri nižšie).
@@ -462,7 +475,8 @@ npm test
   - viac oddelení na zamestnanca (služby iba na vlastných oddeleniach, odobratie oddelenia a zoznam termínov na presun, pozvánka s oddelením),
   - odkaz v pozvánke vedie na nastavenú adresu webu aj pri podvrhnutej hlavičke `Host`,
   - odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob a menovci st./ml., podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a ročný paušál, párovací kód (domácnosť, prevádzky s rovnakým IČO, upozornenie, odpojenie občanom, obmedzenie pokusov), registrácia s typom, adresou a kódom, Moje údaje, návrhy spárovania, import platiteľov z CSV, spárovanie a odpojenie kont, priradenie a veľkosti nádob úradom, povinné a jedinečné číslo čipu pri priradení, výmena čipu so zablokovaním starého a históriou, ceny a zaplatené sumy od zamestnanca, preplatok a nedoplatok, API bez tokenu vypnuté); výpočet poplatku a čítanie súm v eurách majú samostatný test; čítanie CSV má samostatný test (UTF-8 aj windows-1250, `;` aj `,`, chybné riadky),
-  - Poslať mail (bez e-mailových adries pre odosielateľa, filtre, skúšobná správa, kópia v konte, odhlásenie odkazom a podvrhnutý odkaz, odhlásený občan nedostane správu).
+  - Poslať mail (bez e-mailových adries pre odosielateľa, filtre, skúšobná správa, kópia v konte, odhlásenie odkazom a podvrhnutý odkaz, odhlásený občan nedostane správu),
+  - dochádzka: kalendáre a nastavenia, kiosk (QR + PIN), doplnené záznamy a plán neprítomností (žiadosť a schválenie, lekár v hodinách, poldeň, PN s ePN, nárok a zostatok dovolenky, zrušenie so súhlasom, blokovanie termínov a objednaní občania na presun, šifrované doklady a prístup k nim, kalendár bez dôvodu, register bez druhu, export GDPR).
 
 ## Bezpečnosť
 
@@ -497,7 +511,8 @@ npm test
 4. **Manifest** obsahuje SHA-256 každého súboru. Integritu overíte jedným klikom v admine.
 5. **Atomicita:** záloha vzniká v `.partial` priečinku. Nedokončená záloha preto nikdy nevyzerá ako platná.
 6. **Zrkadlo:** `BACKUP_MIRROR_DIR` je druhé úložisko (NAS, sieťový disk, `rclone mount` do cloudu v EÚ). S `BACKUP_ENCRYPTION_KEY` je šifrované AES-256-GCM.
-7. **Rotácia GFS:** všetky zálohy 7 dní, potom 1 týždenná 5 týždňov a 1 mesačná 12 mesiacov. Posledná záloha sa nikdy nezmaže.
+7. **Doklady k neprítomnosti** (dochádzka) sú v `uploads/att-docs` už zašifrované kľúčom `FILES_ENCRYPTION_KEY` (alebo `data/secrets/files.key`). Tento kľúč záloha neobsahuje – uložte ho zvlášť mimo servera.
+8. **Rotácia GFS:** všetky zálohy 7 dní, potom 1 týždenná 5 týždňov a 1 mesačná 12 mesiacov. Posledná záloha sa nikdy nezmaže.
 
 Ručné ovládanie:
 ```bash
@@ -567,7 +582,7 @@ Firma pri vývoze váži nádoby. Obec zverejňuje súčty a občan vidí váže
 ## Cesta do produkcie
 
 - [ ] Reverse proxy (Caddy alebo nginx) s HTTPS. Aplikácia počúva iba na `127.0.0.1`.
-- [ ] `.env`: `NODE_ENV=production`, `PUBLIC_ORIGIN=https://…`, `SEED_DEMO=0`, `BACKUP_MIRROR_DIR`, `BACKUP_ENCRYPTION_KEY` (kľúč uložiť aj mimo servera).
+- [ ] `.env`: `NODE_ENV=production`, `PUBLIC_ORIGIN=https://…`, `SEED_DEMO=0`, `BACKUP_MIRROR_DIR`, `BACKUP_ENCRYPTION_KEY` a `FILES_ENCRYPTION_KEY` (oba kľúče uložiť aj mimo servera).
 - [ ] Spúšťať ako systemd služba pod neprivilegovaným používateľom, `data/` s právami 700.
 - [ ] Tretia kópia záloh mimo budovy (napr. `rclone sync` do EÚ cloudu s nemennými objektmi).
 - [ ] Doplniť skutočné kontakty na zamestnancov (Administrácia → Kontakty, fotky so súhlasom), GDPR text a vyhlásenie o prístupnosti.

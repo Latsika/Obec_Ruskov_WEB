@@ -407,6 +407,7 @@ route('GET', '/api/account/export', (ctx) => { // čl. 15 a 20 GDPR – prístup
     wastePayments: db.prepare(`SELECT owner_id, year, paid_cents, updated_at FROM waste_payments WHERE ${MY_OWNERS} ORDER BY owner_id, year`).all(user.id),
     wasteWeighings: db.prepare(`SELECT w.bin_code, w.collected_on, w.waste_type, w.weight_kg FROM waste_weighings w JOIN waste_bins b ON b.code = w.bin_code WHERE b.${MY_OWNERS} ORDER BY w.collected_on DESC`).all(user.id),
     attendance: attendanceKiosk.exportFor(user.id), // dochádzka zamestnanca: záznamy z kiosku a doplnené záznamy
+    absences: attendanceAbsences.exportFor(user.id), // plán neprítomností, nárok na dovolenku, názvy dokladov (nie ich obsah)
   };
   audit(user.id, 'gdpr.export');
   ctx.res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="moje-udaje-ruskov.json"', 'Cache-Control': 'no-store' });
@@ -655,6 +656,8 @@ require('./lib/reports')({ route, need, json, HttpError, db, audit, feeFor }); /
 const attendanceLedger = require('./lib/ledger').create(db, 'attendance_ledger');
 const attendance = require('./lib/attendance')({ route, need, json, HttpError, readJson, db, audit, sec, ledger: attendanceLedger });
 const attendanceKiosk = require('./lib/attendance-kiosk')({ route, need, json, HttpError, readJson, db, audit, sec, ledger: attendanceLedger, notify: queue.notify, attendance, clientIp, getSettings });
+// etapa C: plán neprítomností so schvaľovaním, PN/OČR od mzdovej agendy, nárok na dovolenku, šifrované doklady
+const attendanceAbsences = require('./lib/attendance-absences')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, ledger: attendanceLedger, notify: queue.notify, attendance, checkUpload, getSettings });
 
 // ---- kontakty na zamestnancov s fotkou a oddelenia úradu (spravuje admin)
 require('./lib/departments')({ route, need, json, HttpError, readJson, db, audit, sec });

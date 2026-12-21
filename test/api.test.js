@@ -746,7 +746,7 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   const aov = (await att(adm, 'GET', '/overview')).data;
   assert.strictEqual(aov.default_now.week_minutes, 39 * 60, 'predvolený kalendár má 39 h týždenne');
   assert.strictEqual(aov.default_now.days[3].end, '18:00', 'v stredu do 18:00');
-  assert.strictEqual(aov.kinds.length, 13, '13 predvolených druhov času');
+  assert.strictEqual(aov.kinds.length, 15, '15 predvolených druhov času (v26 pridala Prácu z domu a Inú neprítomnosť)');
   assert.ok(aov.employees.some((e) => e.id === matrikarkaId) && !aov.employees.some((e) => e.id === depUser.id), 'dochádzku majú iba zamestnanci');
   const seededHolidays = rawF.prepare("SELECT date FROM att_holidays WHERE date IN ('2026-05-08','2026-09-15','2027-05-08','2027-09-15','2027-03-26')").all().map((r) => r.date).sort();
   assert.deepStrictEqual(seededHolidays, ['2027-03-26', '2027-05-08', '2027-09-15'], 'v roku 2026 nie sú 8. máj a 15. september dňami pracovného pokoja, v roku 2027 áno');
@@ -790,10 +790,10 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   assert.strictEqual((await att(adm, 'POST', '/holidays', { date: '2027-02-30', name: 'x' })).status, 400, 'neplatný dátum');
   assert.strictEqual((await att(adm, 'POST', '/holidays', { date: '2027-11-17', name: 'Skúška' })).status, 200);
   assert.strictEqual((await att(adm, 'DELETE', '/holidays/2027-11-17')).status, 200);
-  assert.strictEqual((await att(adm, 'POST', '/kinds', { name: 'Práca z domu', sort: 14 })).status, 201);
-  assert.strictEqual((await att(adm, 'POST', '/kinds', { name: 'práca Z DOMU' })).status, 400, 'druh času s rovnakým názvom');
-  const homeKind = (await att(adm, 'GET', '/overview')).data.kinds.find((k) => k.name === 'Práca z domu');
-  assert.strictEqual((await att(adm, 'PUT', `/kinds/${homeKind.id}`, { name: 'Práca z domu', sort: 14, active: false })).status, 200, 'druh času sa dá skryť');
+  assert.strictEqual((await att(adm, 'POST', '/kinds', { name: 'Školenie', sort: 16 })).status, 201);
+  assert.strictEqual((await att(adm, 'POST', '/kinds', { name: 'ŠKOLENIE' })).status, 400, 'druh času s rovnakým názvom');
+  const homeKind = (await att(adm, 'GET', '/overview')).data.kinds.find((k) => k.name === 'Školenie');
+  assert.strictEqual((await att(adm, 'PUT', `/kinds/${homeKind.id}`, { name: 'Školenie', sort: 16, active: false })).status, 200, 'druh času sa dá skryť');
   assert.strictEqual((await att(adm, 'POST', '/meal-rates', { valid_from: ms, ticket_eur: '7,355', allowance_eur: '4' })).status, 400, 'suma najviac na centy');
   const rates = (await att(adm, 'POST', '/meal-rates', { valid_from: ms, ticket_eur: '7,35', allowance_eur: '4,41' })).data.meal_rates;
   assert.ok(rates.some((r) => r.ticket_cents === 735 && r.allowance_cents === 441), 'sadzby stravného v centoch');
@@ -1009,8 +1009,103 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   assert.strictEqual((await anon.raw('GET', `/api/service-files/${form1.data.file.id}`)).status, 404, 'odstránené tlačivo sa už nestiahne');
   assert.ok(rawF.prepare('SELECT deleted_at FROM service_files WHERE id = ?').get(form1.data.file.id).deleted_at, 'záznam ostáva, iba skrytý');
   rawF.close();
+  { // own scope: names below repeat earlier sections
+  // 20) Dochádzka etapa C: plán neprítomností, schvaľovanie, PN/OČR, nárok na dovolenku, šifrované doklady, blokovanie termínov
+  const abs = (c, method, url, body) => c.call(method, `/api/absences${url}`, body);
+  const rawC = new DatabaseSync(path.join(dir, 'ruskov.db'));
+  const offDays = new Set([...rawC.prepare('SELECT date FROM att_holidays').all(), ...rawC.prepare('SELECT date FROM att_day_exceptions WHERE user_id = ?').all(matrikarkaId)].map((r) => r.date));
+  const wdOfDate = (s) => new Date(`${s}T12:00:00Z`).getUTCDay();
+  const todayC = (await abs(matrikarka, 'GET', '/calendar')).data.from;
+  const plusC = (s, n) => { const d = new Date(`${s}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const mDays = (await (await fetch(B + `/api/booking/availability?service=${mSvc.id}&employee=${matrikarkaId}&days=31`)).json()).days
+    .filter((d) => d.free > 2 && d.date > plusC(todayC, 1) && [1, 2, 3].includes(wdOfDate(d.date)) && !offDays.has(d.date)).map((d) => d.date);
+  assert.ok(mDays.length >= 3, 'dosť pracovných dní na test neprítomností');
+  const [dA, dB, dC] = mDays;
+  const slotsOf = async (d) => (await (await fetch(B + `/api/booking/slots?service=${mSvc.id}&date=${d}&employee=${matrikarkaId}`)).json()).slots;
+  const mine0 = (await abs(matrikarka, 'GET', '/mine')).data;
+  const kindId = (n) => rawC.prepare('SELECT id FROM att_time_kinds WHERE name = ?').get(n).id;
+  assert.ok(mine0.kinds.some((k) => k.name === 'Dovolenka' && k.unit === 'half') && mine0.kinds.some((k) => k.name === 'Doktor' && k.needs_doc) && !mine0.kinds.some((k) => ['PN', 'Prítomnosť'].includes(k.name)), 'zamestnanec vyberá iba druhy na žiadosť alebo oznámenie');
+  assert.strictEqual((await anon.call('GET', '/api/absences/calendar')).status, 401);
+  // objednaný občan v deň dovolenky → zoznam na presun; termíny sa blokujú už žiadosťou
+  const bookA = await matrikarka.call('POST', '/api/staff/bookings', { service_id: mSvc.id, date: dA, time: (await slotsOf(dA))[0].time, employee_id: matrikarkaId, guest_name: 'Peter Presúvaný' });
+  assert.strictEqual(bookA.status, 201);
+  const vac = await abs(matrikarka, 'POST', '', { kind_id: kindId('Dovolenka'), date_from: dA, date_to: dA, note: 'rodinná oslava' });
+  assert.ok(vac.status === 201 && vac.data.absence.status === 'requested' && vac.data.absence.days === 1, 'žiadosť o dovolenku čaká na schválenie');
+  assert.ok(vac.data.collisions.some((b) => b.code === bookA.data.code) && /nie je zapísaný/.test(vac.data.warning), 'objednaný občan na presun a upozornenie na chýbajúci nárok');
+  assert.strictEqual((await slotsOf(dA)).length, 0, 'žiadosť hneď blokuje termíny');
+  assert.strictEqual((await abs(matrikarka, 'POST', '', { kind_id: kindId('Dovolenka'), date_from: dA, date_to: dA })).status, 400, 'prekrývanie s inou neprítomnosťou');
+  assert.strictEqual((await abs(matrikarka, 'POST', '', { kind_id: kindId('PN'), date_from: dA, date_to: dA })).status, 400, 'PN si zamestnanec nezapisuje');
+  assert.strictEqual((await abs(matrikarka, 'POST', '', { kind_id: kindId('Dovolenka'), date_from: '2019-01-07', date_to: '2019-01-07' })).status, 400, 'nie dávno dozadu');
+  assert.strictEqual((await abs(matrikarka, 'POST', '', { kind_id: kindId('Dovolenka'), date_from: `${dA.slice(0, 4)}-12-31`, date_to: `${Number(dA.slice(0, 4)) + 1}-01-02` })).status, 400, 'nie cez prelom roka');
+  // lekár: hodiny od – do, iba oznámenie
+  assert.strictEqual((await abs(matrikarka, 'POST', '', { kind_id: kindId('Doktor'), date_from: dB, date_to: dB, start: '10:30', end: '09:00' })).status, 400, 'koniec po začiatku');
+  const doc = await abs(matrikarka, 'POST', '', { kind_id: kindId('Doktor'), date_from: dB, date_to: dB, start: '09:00', end: '10:30' });
+  assert.ok(doc.status === 201 && doc.data.absence.status === 'reported' && doc.data.absence.part === 'hours', 'lekár je oznámený v hodinách');
+  const dBslots = await slotsOf(dB);
+  assert.ok(dBslots.length > 0 && !dBslots.some((s) => s.time >= '09:00' && s.time < '10:30'), 'u lekára sa blokujú iba tie hodiny');
+  // schvaľovanie: nie vlastné, zamietnutie s dôvodom, súhlas so zrušením
+  assert.strictEqual((await abs(matrikarka, 'GET', '/review')).status, 403, 'bežný zamestnanec neschvaľuje');
+  const rev = (await abs(varga, 'GET', '/review')).data;
+  assert.ok(rev.open.find((a) => a.id === vac.data.absence.id).collisions.length >= 1 && !rev.open[0].epn, 'poverená osoba vidí žiadosť aj objednaných občanov');
+  assert.strictEqual((await abs(varga, 'POST', `/${vac.data.absence.id}/decide`, { approve: false })).status, 400, 'zamietnutie s dôvodom');
+  const ok1 = await abs(varga, 'POST', `/${vac.data.absence.id}/decide`, { approve: true });
+  assert.ok(ok1.status === 200 && ok1.data.absence.status === 'approved', 'poverená osoba schváli');
+  const cr = await abs(matrikarka, 'POST', `/${vac.data.absence.id}/withdraw`, { note: 'oslava sa presúva' });
+  assert.ok(cr.status === 200 && cr.data.absence.status === 'cancel_requested', 'schválenú pred začiatkom ruší iba so súhlasom');
+  assert.strictEqual((await slotsOf(dA)).length, 0, 'kým zrušenie nie je schválené, termíny ostávajú blokované');
+  assert.strictEqual((await abs(lead, 'POST', `/${vac.data.absence.id}/decide`, { approve: true })).data.absence.status, 'cancelled', 'zástupca starostu súhlasí so zrušením');
+  assert.ok((await slotsOf(dA)).length > 0, 'po zrušení sa termíny uvoľnia');
+  // nárok na dovolenku a poldeň
+  assert.strictEqual((await abs(varga, 'GET', '/payroll')).status, 403, 'schvaľovateľ nie je mzdová agenda');
+  const yearA = Number(dA.slice(0, 4));
+  assert.strictEqual((await abs(mayor, 'PUT', '/vacation', { user_id: matrikarkaId, year: yearA, entitled_days: '70' })).status, 400, 'najviac 60 dní');
+  assert.strictEqual((await abs(mayor, 'PUT', '/vacation', { user_id: matrikarkaId, year: yearA, entitled_days: '2,3' })).status, 400, 'iba na poldni');
+  assert.strictEqual((await abs(mayor, 'PUT', '/vacation', { user_id: matrikarkaId, year: yearA, entitled_days: '25', carried_days: '2,5' })).data.balance.left, 27.5);
+  const half = await abs(matrikarka, 'POST', '', { kind_id: kindId('Dovolenka'), date_from: dC, part: 'am' });
+  assert.ok(half.status === 201 && half.data.absence.days === 0.5 && half.data.warning === null, 'poldeň dovolenky');
+  const bal = (await abs(matrikarka, 'GET', `/mine?year=${yearA}`)).data.balances[0];
+  assert.ok(bal.pending === 0.5 && bal.left === 27, 'zostatok počíta aj čakajúce žiadosti');
+  assert.strictEqual((await abs(matrikarka, 'POST', `/${half.data.absence.id}/withdraw`, {})).data.absence.status, 'withdrawn', 'neschválenú žiadosť stiahne kedykoľvek');
+  // PN zapisuje mzdová agenda (tu starosta), s číslom ePN
+  assert.strictEqual((await abs(mayor, 'POST', '/record', { user_id: matrikarkaId, kind_id: kindId('PN'), date_from: dC, date_to: dC, epn: 'x' })).status, 400, 'neplatné číslo ePN');
+  const pnRec = await abs(mayor, 'POST', '/record', { user_id: matrikarkaId, kind_id: kindId('PN'), date_from: dC, date_to: dC, epn: 'epn-2026/123' });
+  assert.ok(pnRec.status === 201 && pnRec.data.absence.status === 'approved' && pnRec.data.absence.epn === 'EPN-2026/123', 'PN je zapísaná');
+  assert.strictEqual((await abs(matrikarka, 'POST', `/${pnRec.data.absence.id}/withdraw`, {})).status, 404, 'PN si zamestnanec nestiahne');
+  // doklad od lekára: zašifrovaný, vidí ho zamestnanec, starosta a mzdová agenda, nie schvaľovateľ
+  const docPdf = Buffer.from('%PDF-1.4\n% potvrdenie od lekara\n%%EOF');
+  const upDoc = (c, id, name, buf) => c.upload(`/api/absences/${id}/docs?filename=${encodeURIComponent(name)}`, buf, 'POST');
+  assert.strictEqual((await upDoc(matrikarka, doc.data.absence.id, 'potvrdenie.docx', docPdf)).status, 400, 'iba PDF, JPG, PNG');
+  assert.strictEqual((await upDoc(varga, doc.data.absence.id, 'potvrdenie.pdf', docPdf)).status, 404, 'cudzí doklad nenahrá');
+  assert.strictEqual((await upDoc(matrikarka, vac.data.absence.id, 'potvrdenie.pdf', docPdf)).status, 400, 'k dovolenke sa doklad neprikladá');
+  const up = await upDoc(matrikarka, doc.data.absence.id, 'potvrdenie.pdf', docPdf);
+  assert.strictEqual(up.status, 201);
+  const stored = fs.readdirSync(path.join(dir, 'uploads', 'att-docs'));
+  const enc = fs.readFileSync(path.join(dir, 'uploads', 'att-docs', stored[0]));
+  assert.ok(stored.length === 1 && enc.subarray(0, 4).toString() === 'RKF1' && !enc.includes('potvrdenie od lekara') && fs.existsSync(path.join(dir, 'secrets', 'files.key')), 'doklad je na disku zašifrovaný, kľúč mimo uploads');
+  assert.strictEqual((await varga.raw('GET', `/api/absences/docs/${up.data.doc.id}`)).status, 404, 'schvaľovateľ doklad nevidí');
+  const got = await mayor.raw('GET', `/api/absences/docs/${up.data.doc.id}`);
+  assert.ok(got.status === 200 && got.body.equals(docPdf) && got.headers.get('cache-control').includes('no-store'), 'starosta doklad otvorí');
+  assert.ok((await matrikarka.raw('GET', `/api/absences/docs/${up.data.doc.id}`)).body.equals(docPdf), 'zamestnanec svoj doklad otvorí');
+  // kolegovia vidia kto a kedy, nie dôvod; register bez druhu neprítomnosti
+  const cal = (await abs(varga, 'GET', `/calendar?from=${todayC}&days=62`)).data;
+  assert.ok(cal.items.some((x) => x.user_id === matrikarkaId && x.date_from === dB && x.start === '09:00') && cal.items.every((x) => !('kind' in x) && !('note' in x)), 'kalendár bez dôvodu');
+  const absLedger = rawC.prepare("SELECT summary FROM attendance_ledger WHERE entity = 'absence'").all().map((r) => r.summary);
+  assert.ok(absLedger.length >= 8 && !absLedger.some((s) => /Dovolenka|Doktor|PN|oslava|EPN/.test(s)), 'register neprítomností bez druhu a poznámok');
+  assert.ok(rawC.prepare("SELECT 1 FROM audit WHERE action = 'attendance.doc_read'").get(), 'otvorenie dokladu je v audite');
+  // oprava po začiatku iba schvaľovateľ s dôvodom; objednávanie už neprítomnosť nezadáva
+  assert.strictEqual((await abs(varga, 'POST', `/${doc.data.absence.id}/correct`, { date_from: dB, start: '09:00', end: '11:00' })).status, 400, 'oprava s dôvodom');
+  const fix = await abs(varga, 'POST', `/${doc.data.absence.id}/correct`, { date_from: dB, start: '09:00', end: '11:00', note: 'dlhšie vyšetrenie' });
+  assert.ok(fix.status === 200 && fix.data.absence.end === '11:00', 'schvaľovateľ opraví čas');
+  assert.strictEqual((await abs(matrikarka, 'POST', `/${doc.data.absence.id}/correct`, { cancel: true, note: 'vlastné' })).status, 403, 'vlastný záznam neopraví');
+  const hrs = (await matrikarka.call('GET', '/api/staff/hours')).data;
+  assert.ok(Array.isArray(hrs.absences) && hrs.absences.some((x) => x.date_from === dB) && !('timeOff' in hrs), 'pracovný čas ukazuje plán neprítomností');
+  assert.strictEqual((await matrikarka.call('POST', '/api/staff/timeoff', { date: dA })).status, 404, 'staré zadávanie neprítomnosti je zrušené');
+  const exp = (await matrikarka.call('GET', '/api/account/export')).data;
+  assert.ok(exp.absences.absences.some((x) => x.kind === 'Doktor') && exp.absences.documents.length === 1 && exp.absences.vacation[0].entitled_days === 25, 'export GDPR obsahuje neprítomnosti');
+  rawC.close();
+  }
   assert.strictEqual((await fetch(B + '/podanie')).status, 200, 'stránka Podateľňa');
   const hub = await (await fetch(B + '/napiste')).text();
   assert.ok(hub.includes('href="/podanie"') && hub.includes('href="/podnet"'), 'rozcestník Napíšte obci');
-  console.log('✓ API: telefonická objednávka na iné oddelenie alebo ku kolegovi (adresár bez objednávok, upozornenie kolegu bez údajov občana), tlačivá k službám (nahrá oddelenie, stiahne ktokoľvek, kontrola formátu, QR kód pre tablet), tablet na úrade (objednávka bez konta iba zo zaregistrovaného tabletu, meno + telefón, limity), dochádzka etapa B (registrácia kiosku, QR z mobilu na jedno použitie + PIN so zablokovaním, tlačená karta, kto je na úrade, žiadosti a doplnené záznamy so schválením a registrom, odpracovaný čas bez obeda, nemennosť, uchovávanie 5 – 10 rokov, export GDPR, kamera iba na kiosku), dochádzka etapa A (kalendáre s platnosťou, úväzky, vlastný rozvrh, výnimky, sviatky podľa zákona, druhy času, stravné, poverenia iba starostom s registrom mimo Zastupiteľstva), reporty pre vedenie a poslancov (iba súhrnné čísla, oprávnenia, obdobie, CSV, audit), podateľňa (lehoty a pripomienky, prehľad pre vedenie, export pre registratúru, prílohy s kontrolou a nemennosťou, potvrdenie o prijatí s odtlačkom, oddelenie alebo spoločný zoznam, prevzatie, posunutie, odpoveď a doplnenie, stavy, zástupca starostu, nemenná história), oddelenia (správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného), kontakty na zamestnancov (iba admin, povinné oddelenie, fotka so súhlasom bez skrytých údajov, zakódovaný e-mail), odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob, podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a paušál, párovací kód (domácnosť, prevádzky s rovnakým IČO, upozornenie, odpojenie občanom, obmedzenie pokusov), registrácia s typom, adresou a kódom, Moje údaje, návrhy spárovania, import platiteľov z CSV, menovci st./ml., spárovanie a odpojenie kont, priradenie nádob, výmena čipu, veľkosti, ceny, preplatok a nedoplatok), odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
+  console.log('✓ API: dochádzka etapa C (plán neprítomností: žiadosť a schválenie, oznámenie lekára v hodinách, poldeň, PN s ePN od mzdovej agendy, nárok a zostatok dovolenky, zrušenie so súhlasom, oprava s dôvodom, blokovanie termínov a objednaní občania na presun, šifrované doklady s prístupom, kalendár bez dôvodu, register bez druhu, export GDPR), telefonická objednávka na iné oddelenie alebo ku kolegovi (adresár bez objednávok, upozornenie kolegu bez údajov občana), tlačivá k službám (nahrá oddelenie, stiahne ktokoľvek, kontrola formátu, QR kód pre tablet), tablet na úrade (objednávka bez konta iba zo zaregistrovaného tabletu, meno + telefón, limity), dochádzka etapa B (registrácia kiosku, QR z mobilu na jedno použitie + PIN so zablokovaním, tlačená karta, kto je na úrade, žiadosti a doplnené záznamy so schválením a registrom, odpracovaný čas bez obeda, nemennosť, uchovávanie 5 – 10 rokov, export GDPR, kamera iba na kiosku), dochádzka etapa A (kalendáre s platnosťou, úväzky, vlastný rozvrh, výnimky, sviatky podľa zákona, druhy času, stravné, poverenia iba starostom s registrom mimo Zastupiteľstva), reporty pre vedenie a poslancov (iba súhrnné čísla, oprávnenia, obdobie, CSV, audit), podateľňa (lehoty a pripomienky, prehľad pre vedenie, export pre registratúru, prílohy s kontrolou a nemennosťou, potvrdenie o prijatí s odtlačkom, oddelenie alebo spoločný zoznam, prevzatie, posunutie, odpoveď a doplnenie, stavy, zástupca starostu, nemenná história), oddelenia (správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného), kontakty na zamestnancov (iba admin, povinné oddelenie, fotka so súhlasom bez skrytých údajov, zakódovaný e-mail), odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob, podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a paušál, párovací kód (domácnosť, prevádzky s rovnakým IČO, upozornenie, odpojenie občanom, obmedzenie pokusov), registrácia s typom, adresou a kódom, Moje údaje, návrhy spárovania, import platiteľov z CSV, menovci st./ml., spárovanie a odpojenie kont, priradenie nádob, výmena čipu, veľkosti, ceny, preplatok a nedoplatok), odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
 })().catch((e) => { console.error('✗', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
