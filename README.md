@@ -83,7 +83,8 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Podateľňa úradu: spoločný zoznam, moje oddelenia, pridelené mne | http://localhost:3000/admin#filings |
 | Reporty pre starostu, zástupcu a admina (súhrnné čísla) | http://localhost:3000/admin#reports |
 | Reporty pre poslancov (súhrnné čísla) | http://localhost:3000/zastupitelstvo#reporty |
-| Dochádzka: pracovné kalendáre a nastavenia (zamestnanec, starosta, poverené osoby, admin) | http://localhost:3000/admin#attendance |
+| Dochádzka: kalendáre, nastavenia, môj kód na kiosk, kto je na úrade, doplnené záznamy, kiosky (zamestnanec, starosta, zástupca, poverené osoby, admin) | http://localhost:3000/admin#attendance |
+| Dochádzka: kiosk na tablete (registrácia kódom od admina) | http://localhost:3000/kiosk |
 | Kontakty na zamestnancov úradu | http://localhost:3000/kontakty |
 | Kontakty a oddelenia: správa (iba admin) | http://localhost:3000/admin#contacts |
 | Odpady: súčty za obec a môj odpad | http://localhost:3000/odpady |
@@ -136,6 +137,7 @@ lib/contacts.js      kontakty na zamestnancov s fotkou (súhlas so zverejnením,
 lib/filings.js       elektronická podateľňa: podania, spoločný zoznam, prevzatie, pridelenie, posunutie, stavy, odpovede, história
 lib/reports.js       reporty pre vedenie obce a poslancov: iba súhrnné čísla za obdobie, tlač a CSV
 lib/attendance.js    dochádzka zamestnancov (etapa A): kalendáre s platnosťou, úväzky, výnimky, sviatky, druhy času, stravné, poverenia
+lib/attendance-kiosk.js dochádzka (etapa B): kiosk, QR + PIN, karta, záznamy, doplnené záznamy so schválením, doba uchovávania
 lib/imgclean.js      odstránenie skrytých údajov z fotiek (prísne pre kontakty, mierne pre podnety)
 lib/departments.js   oddelenia úradu: správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného
 lib/profile.js       údaje konta občana (typ, meno, adresa v obci, firemné údaje) pri registrácii a v Konte
@@ -241,7 +243,7 @@ Hotové etapy A (podania), B (prílohy, potvrdenie o prijatí) a C (lehoty a upo
   - **Doprava na vstupoch do obce** – vozidlá spolu, nákladné, priemer za deň, najrušnejší deň; podľa vstupu a po mesiacoch.
 
 ## Dochádzka zamestnancov (*Administrácia → Dochádzka*)
-Hotová etapa A (pracovné kalendáre a nastavenia). Ďalšie etapy (kiosk na úrade s QR kódom a PIN-om, plán neprítomností, mesačný výkaz a uzávierka, import do DINES) sú opísané v solution designe.
+Hotové etapy A (pracovné kalendáre a nastavenia) a B (kiosk na úrade). Ďalšie etapy (plán neprítomností, mesačný výkaz a uzávierka, import do DINES, kiosk bez siete) sú opísané v solution designe.
 - **Dochádzku majú iba kontá s rolou zamestnanec.** Starosta a zástupca starostu ju nemajú (rozhodnutie PO, 21. 12. 2026).
 - **Predvolený kalendár** (Po, Ut, Št 7:30–16:00, St 7:30–18:00, Pi 7:30–13:00, obed 11:30–12:00, spolu 39 h) platí pre každého, kto nemá vlastný rozvrh. Každá zmena je nová verzia s dátumom platnosti; staršie verzie sa neprepisujú.
 - **Pri zamestnancovi:** týždenný pracovný čas (zadáva sa ručne, napr. 37,5 h) a stravné lístky alebo finančný príspevok, s dátumom platnosti; vlastný rozvrh; výnimka na konkrétny deň (iný čas alebo voľný deň, s dôvodom). Ak sa súčet hodín v rozvrhu líši od úväzku, zoznam to vyznačí.
@@ -249,6 +251,18 @@ Hotová etapa A (pracovné kalendáre a nastavenia). Ďalšie etapy (kiosk na ú
 - **Pravidlá zmien:** zmena nemôže platiť pred 1. dňom aktuálneho mesiaca; odstrániť sa dá iba zmena, ktorá ešte nezačala platiť.
 - **Kto čo môže:** zamestnanec vidí iba svoje údaje; admin mení všetky nastavenia; starosta a poverené osoby vidia všetkých len na čítanie; **poverenia** (*Schvaľovanie*, *Dochádzka – mzdy*) prideľuje a ruší **iba starosta** – vyberie oddelenie a potom človeka z neho.
 - **Register dochádzky:** poverenia sa zapisujú do samostatného nemenného registra (tabuľka `attendance_ledger`, reťazec odtlačkov, zákaz zmeny a zmazania v databáze). Poslanci ho nevidia (register Zastupiteľstva je oddelený). Kotva v zálohách zatiaľ nie je. Všetky zmeny nastavení sú aj v audite.
+
+### Etapa B – kiosk na úrade (`/kiosk`)
+- **Zariadenie:** tablet s Androidom a prehliadačom Chrome (QR kódy číta vstavaný `BarcodeDetector`, bez ďalšej knižnice). Kiosk nefotí ani neukladá obraz, zaznamená iba udalosť a čas. Kamera je povolená iba na stránke `/kiosk`.
+- **Registrácia tabletu:** admin vytvorí kiosk (*Dochádzka → Kiosky*) a dostane 8-miestny kód platný 15 minút; zadá ho na tablete. Tablet dostane vlastný kľúč (server ukladá iba odtlačok). Kiosk sa dá zablokovať alebo zaregistrovať nanovo (starý tablet prestane fungovať).
+- **Zamestnanec:** nastaví si PIN (4 – 6 číslic, nie rovnaké číslice ani postupnosť, potvrdí heslom) a v mobile otvorí *Môj kód na kiosk* – QR kód sa mení každých 30 s a dá sa použiť raz. Na tablete vyberie udalosť a zadá PIN. Po 5 chybných PIN-och je PIN 15 minút zablokovaný a zamestnanec dostane upozornenie. Admin môže PIN zrušiť.
+- **Udalosti:** príchod, odchod, služobný odchod a návrat. Obed sa neoznačuje – odpočíta sa podľa obedu v rozvrhu. Služobný odchod sa započítava do odpracovaného času.
+- **Tlačená karta** s pevným kódom je výnimka, ktorú vydá admin (obrázok na tlač; kód sa znova nezobrazí). Aj s kartou sa zadáva PIN.
+- **Kto je teraz na úrade** a záznamy zamestnancov vidí starosta, zástupca starostu, poverené osoby a admin.
+- **Doplnené záznamy:** chýbajúci záznam (najviac 31 dní dozadu) dopĺňa starosta alebo zástupca (platí hneď) alebo osoba poverená schvaľovaním (čaká na schválenie starostom alebo zástupcom). Zamestnanec môže o doplnenie požiadať. Ukladá sa, kto zapísal, kto schválil a dôvod; do registra dochádzky ide popis bez dôvodu (iba jeho odtlačok). Zamestnanec dostane upozornenie. Záznam, ktorý nesedí s ostatnými záznamami dňa, sa odmietne. Vlastný záznam si nikto nedopĺňa ani neschvaľuje; admin záznamy nedopĺňa.
+- **Nemennosť a uchovávanie:** záznamy sa nedajú zmeniť (databázový trigger). Uchovávajú sa **5 rokov** po skončení roka (rozhodnutie PO, 21. 12. 2026; admin môže nastaviť 5 – 10 rokov), potom sa automaticky zmažú. Databáza nedovolí zmazať záznam mladší ako 5 rokov.
+- **GDPR:** záznamy a žiadosti zamestnanca sú v exporte *Moje údaje*. Konto so záznamami dochádzky si zamestnanec nezmaže sám (záznamy sa musia uchovať); konto deaktivuje admin.
+- **Zatiaľ nie je:** práca kiosku bez siete (etapa B2), skúška čítania QR na skutočnom tablete.
 
 ## Kontakty na zamestnancov (`/kontakty`)
 - Stránka **Kontakty** zobrazí zamestnancov podľa oddelení: fotka (alebo iniciály), meno s titulom, pozícia, služobný telefón, mobil a e-mail. Pri oddelení je aj jeho spoločný telefón, e-mail a miesto. Kontakt vo viacerých oddeleniach je v každom z nich. **Oddelenie je pri kontakte povinné**, aby občan vedel, kam píše. Odkaz *Kontakt* v menu vedie sem, úradné hodiny a adresa ostávajú v pätičke.

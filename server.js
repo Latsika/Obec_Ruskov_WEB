@@ -406,6 +406,7 @@ route('GET', '/api/account/export', (ctx) => { // čl. 15 a 20 GDPR – prístup
       JOIN waste_bins b ON b.code = h.bin_code WHERE b.${MY_OWNERS} ORDER BY h.id`).all(user.id),
     wastePayments: db.prepare(`SELECT owner_id, year, paid_cents, updated_at FROM waste_payments WHERE ${MY_OWNERS} ORDER BY owner_id, year`).all(user.id),
     wasteWeighings: db.prepare(`SELECT w.bin_code, w.collected_on, w.waste_type, w.weight_kg FROM waste_weighings w JOIN waste_bins b ON b.code = w.bin_code WHERE b.${MY_OWNERS} ORDER BY w.collected_on DESC`).all(user.id),
+    attendance: attendanceKiosk.exportFor(user.id), // dochádzka zamestnanca: záznamy z kiosku a doplnené záznamy
   };
   audit(user.id, 'gdpr.export');
   ctx.res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="moje-udaje-ruskov.json"', 'Cache-Control': 'no-store' });
@@ -417,6 +418,8 @@ route('POST', '/api/account/delete', async (ctx) => { // čl. 17 GDPR – výmaz
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
   if (!(await sec.verifyPassword(String(b.password || ''), u.pass_hash))) throw new HttpError(400, 'Heslo nie je správne.');
   if (u.role === 'admin' && db.prepare("SELECT COUNT(*) c FROM users WHERE role='admin' AND active=1").get().c <= 1) throw new HttpError(400, 'Posledný administrátor nemôže zrušiť účet.');
+  // Attendance records must be kept for the retention period (Labour Code); the account is deactivated by the admin instead.
+  if (db.prepare('SELECT 1 FROM att_punches WHERE user_id = ? LIMIT 1').get(u.id)) throw new HttpError(400, 'Konto má záznamy dochádzky, ktoré obec musí uchovávať po zákonom stanovenú dobu. Zrušenie konta vybaví administrátor (konto deaktivuje).');
   db.prepare("UPDATE bookings SET status = 'cancelled', cancel_reason = 'Konto zrušené' WHERE citizen_id = ? AND status = 'booked'").run(u.id);
   db.prepare("UPDATE bookings SET note = '' WHERE citizen_id = ?").run(u.id);
   db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
@@ -646,7 +649,10 @@ require('./lib/filings')({ route, need, json, HttpError, readJson, readBody, db,
 require('./lib/reports')({ route, need, json, HttpError, db, audit, feeFor }); // reporty pre vedenie obce a poslancov (iba súhrnné čísla)
 
 // ---- dochádzka zamestnancov (etapa A: pracovné kalendáre a nastavenia); vlastný nemenný register, poslanci ho nevidia
-require('./lib/attendance')({ route, need, json, HttpError, readJson, db, audit, sec, ledger: require('./lib/ledger').create(db, 'attendance_ledger') });
+// etapa B: kiosk na úrade (QR z mobilu + PIN), doplnené záznamy so schválením, doba uchovávania 5 – 10 rokov
+const attendanceLedger = require('./lib/ledger').create(db, 'attendance_ledger');
+const attendance = require('./lib/attendance')({ route, need, json, HttpError, readJson, db, audit, sec, ledger: attendanceLedger });
+const attendanceKiosk = require('./lib/attendance-kiosk')({ route, need, json, HttpError, readJson, db, audit, sec, ledger: attendanceLedger, notify: queue.notify, attendance, clientIp, getSettings });
 
 // ---- kontakty na zamestnancov s fotkou a oddelenia úradu (spravuje admin)
 require('./lib/departments')({ route, need, json, HttpError, readJson, db, audit, sec });
@@ -658,7 +664,7 @@ require('./lib/podnety')({ route, need, json, HttpError, readJson, readBody, db,
 // ---------------------------------------------------------------- statické súbory
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8' };
-const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html', '/odpady': 'odpady.html', '/kontakty': 'kontakty.html', '/podanie': 'podanie.html' };
+const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html', '/odpady': 'odpady.html', '/kontakty': 'kontakty.html', '/podanie': 'podanie.html', '/kiosk': 'kiosk.html' };
 function serveStatic(req, res, pathname) {
   const rel = PAGES[pathname] || pathname.slice(1);
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
@@ -691,6 +697,8 @@ const server = http.createServer(async (req, res) => {
   try {
     if (!url.pathname.startsWith('/api/')) {
       if (!['GET', 'HEAD'].includes(req.method)) throw new HttpError(405, 'Metóda nie je povolená.');
+      // the attendance kiosk reads QR codes with the tablet camera; every other page keeps the camera off
+      if (url.pathname === '/kiosk') res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
       return serveStatic(req, res, url.pathname);
     }
     if (!apiLimiter.hit(clientIp(req)).allowed) throw new HttpError(429, 'Príliš veľa požiadaviek.');

@@ -5,7 +5,7 @@ const TABS = [
   ['calendar', 'Kalendár objednávok', 'calendar', ['admin', 'employee']],
   ['services', 'Služby na objednanie', 'list', ['admin', 'employee']],
   ['hours', 'Pracovný čas', 'clock', ['admin', 'employee']],
-  ['attendance', 'Dochádzka', 'calendar', ['admin', 'employee', 'mayor']], // starosta a zástupca dochádzku nemajú; starosta prideľuje poverenia
+  ['attendance', 'Dochádzka', 'calendar', ['admin', 'employee', 'mayor', 'deputy']], // starosta a zástupca vlastnú dochádzku nemajú; prehľad a doplnené záznamy áno
   ['overview', 'Prehľad', 'grid', ['admin', 'editor']],
   ['documents', 'Dokumenty', 'doc', ['admin', 'editor']],
   ['news', 'Aktuality', 'news', ['admin', 'editor']],
@@ -32,7 +32,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (u.role === 'deputy' && !u.deputyMayor) { location.replace('/zastupitelstvo'); return; } // starosta a zástupca majú iba svoje záložky
   const lead = document.createElement('div'); lead.className = 'small muted'; lead.textContent = `${u.name} · ${{ admin: 'administrátor', editor: 'redaktor', employee: 'zamestnanec', mayor: 'starosta', deputy: 'zástupca starostu' }[u.role]}${u.title ? ' · ' + u.title : ''}`;
   CATS = (await api('/api/settings')).categories;
-  const tabs = TABS.filter((t) => t[3].includes(u.role) && (u.role !== 'deputy' || (u.deputyMayor && ['waste', 'filings', 'reports'].includes(t[0]))));
+  const tabs = TABS.filter((t) => t[3].includes(u.role) && (u.role !== 'deputy' || (u.deputyMayor && ['waste', 'filings', 'reports', 'attendance'].includes(t[0]))));
   $('#admin-nav').innerHTML = tabs.map(([id, label, icon]) => `<button role="tab" data-tab="${id}" aria-selected="false">${I[icon]}${label}</button>`).join('')
     + (u.council ? `<a class="nav-link" href="/zastupitelstvo">${I.users}Zastupiteľstvo</a>` : '')
     + `<a class="nav-link" href="/zabezpecenie">${I.shield}Zabezpečenie (2FA)</a><button id="logout-btn">${I.lock}Odhlásiť sa</button>`;
