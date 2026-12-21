@@ -154,6 +154,11 @@ public/              frontend (HTML/CSS/JS bez frameworku, bez CDN)
 data/                databáza, dokumenty, zálohy, outbox e-mailov (NEcommitovať)
 ```
 
+## Dokumenty a úradná tabuľa (*Administrácia → Dokumenty*)
+- **Kto nahráva:** iba admin alebo redaktor (rola `editor`). Zadá názov, kategóriu (Úradná tabuľa, VZN, Rozpočet, Zmluvy, Faktúry, Objednávky, Zápisnice, Tlačivá), popis, pri zmluvách a faktúrach zmluvnú stranu a sumu, dátum zverejnenia a viditeľnosť (*verejné* alebo *iba pre občanov*). Formáty PDF, DOCX, XLSX, ODT, ODS, PNG, JPG; obsah súboru sa overí podľa prípony. Každý súbor má odtlačok SHA-256, ktorý sa overí pred stiahnutím.
+- **Občan bez prihlásenia** nájde verejné dokumenty na hlavnej stránke (sekcia *Všetko, čo obec zverejňuje*): hľadanie v názve, popise a zmluvnej strane, filter podľa kategórie a roka, stiahnutie. Dokumenty *iba pre občanov* vidí a stiahne iba prihlásený.
+- **Obmedzenia (doterajší stav, zapísané 21. 12. 2026):** zamestnanci oddelení dokumenty nenahrávajú (napr. ekonómka potrebuje rolu redaktor); zverejnený dokument sa nedá upraviť, iba odstrániť a nahrať znova (odstránený súbor ostáva na disku aj v zálohách); nie je prepojenie na Centrálny register zmlúv ani na účtovný program – všetko sa nahráva ručne.
+
 ## E-maily
 
 Web posiela e-maily cez vlastného SMTP klienta, bez externej knižnice. Dnes ich posiela overenie e-mailovej adresy pri registrácii a funkcia Poslať mail (pozri nižšie).
