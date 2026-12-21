@@ -84,7 +84,7 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Podateľňa úradu: spoločný zoznam, moje oddelenia, pridelené mne | http://localhost:3000/admin#filings |
 | Reporty pre starostu, zástupcu a admina (súhrnné čísla) | http://localhost:3000/admin#reports |
 | Reporty pre poslancov (súhrnné čísla) | http://localhost:3000/zastupitelstvo#reporty |
-| Dochádzka: kalendáre, nastavenia, môj kód na kiosk, kto je na úrade, doplnené záznamy, plán neprítomností a schvaľovanie, PN a dovolenky, kto chýba, kiosky (zamestnanec, starosta, zástupca, poverené osoby, admin) | http://localhost:3000/admin#attendance |
+| Dochádzka: kalendáre, nastavenia, môj kód na kiosk, kto je na úrade, doplnené záznamy, plán neprítomností a schvaľovanie, PN a dovolenky, kto chýba, mesačný výkaz, nadčasy a uzávierka mesiaca, kiosky (zamestnanec, starosta, zástupca, poverené osoby, admin) | http://localhost:3000/admin#attendance |
 | Dochádzka: kiosk na tablete (registrácia kódom od admina) | http://localhost:3000/kiosk |
 | Tablet na úrade: Objednať sa bez konta + Dochádzka (registrácia kódom od admina) | http://localhost:3000/tablet |
 | Tlačivá k službe na stiahnutie (sem vedie QR kód z tabletu) | http://localhost:3000/tlaciva?sluzba=1 |
@@ -142,6 +142,7 @@ lib/reports.js       reporty pre vedenie obce a poslancov: iba súhrnné čísla
 lib/attendance.js    dochádzka zamestnancov (etapa A): kalendáre s platnosťou, úväzky, výnimky, sviatky, druhy času, stravné, poverenia
 lib/attendance-kiosk.js dochádzka (etapa B): kiosk, QR + PIN, karta, záznamy, doplnené záznamy so schválením, doba uchovávania
 lib/attendance-absences.js dochádzka (etapa C): plán neprítomností, schvaľovanie, PN/OČR, nárok na dovolenku, šifrované doklady, kto chýba
+lib/attendance-months.js dochádzka (etapa D): mesačný výkaz, nadčasy a ich zostatok, chýbajúci čas, potvrdenie, schválenie a znovuotvorenie mesiaca, CSV, pripomienky
 lib/imgclean.js      odstránenie skrytých údajov z fotiek (prísne pre kontakty, mierne pre podnety)
 lib/departments.js   oddelenia úradu: správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného
 lib/profile.js       údaje konta občana (typ, meno, adresa v obci, firemné údaje) pri registrácii a v Konte
@@ -255,7 +256,7 @@ Hotové etapy A (podania), B (prílohy, potvrdenie o prijatí) a C (lehoty a upo
   - **Doprava na vstupoch do obce** – vozidlá spolu, nákladné, priemer za deň, najrušnejší deň; podľa vstupu a po mesiacoch.
 
 ## Dochádzka zamestnancov (*Administrácia → Dochádzka*)
-Hotové etapy A (pracovné kalendáre a nastavenia), B (kiosk na úrade) a C (plán neprítomností). Ďalšie etapy (mesačný výkaz a uzávierka, import do DINES, kiosk bez siete) sú opísané v solution designe.
+Hotové etapy A (pracovné kalendáre a nastavenia), B (kiosk na úrade), C (plán neprítomností) a D (mesačný výkaz a uzávierka). Ďalšie etapy (import do DINES, kiosk bez siete) sú opísané v solution designe.
 - **Dochádzku majú iba kontá s rolou zamestnanec.** Starosta a zástupca starostu ju nemajú (rozhodnutie PO, 21. 12. 2026).
 - **Predvolený kalendár** (Po, Ut, Št 7:30–16:00, St 7:30–18:00, Pi 7:30–13:00, obed 11:30–12:00, spolu 39 h) platí pre každého, kto nemá vlastný rozvrh. Každá zmena je nová verzia s dátumom platnosti; staršie verzie sa neprepisujú.
 - **Pri zamestnancovi:** týždenný pracovný čas (zadáva sa ručne, napr. 37,5 h) a stravné lístky alebo finančný príspevok, s dátumom platnosti; vlastný rozvrh; výnimka na konkrétny deň (iný čas alebo voľný deň, s dôvodom). Ak sa súčet hodín v rozvrhu líši od úväzku, zoznam to vyznačí.
@@ -287,6 +288,20 @@ Rozsah schválil PO 21. 12. 2026. Neprítomnosť sa už nezadáva v Objednávkac
 - **Kto chýba:** všetci zamestnanci, starosta, zástupca a admin vidia, kto a kedy chýba (po 31 dňoch šípkami) – nikdy nie dôvod.
 - **Pravidlá z implementácie:** jeden záznam neprechádza cez Nový rok (zadá sa ako dve časti); vlastné žiadosti a oznámenia najviac 31 dní dozadu a rok dopredu, najviac 60 dní v jednom zázname; mzdová agenda a opravy najviac rok dozadu; vlastnú PN osoby z mzdovej agendy zapisuje iná oprávnená osoba. Neprítomnosti, nárok na dovolenku a názvy dokladov sú v exporte *Moje údaje*.
 - **Obmedzenia:** pracovníci s rolou admin, ktorí obsluhujú objednávky, si neprítomnosť zadať nemôžu; admin pri druhoch času zatiaľ nevidí ani nemení pravidlo a jednotku (nový druh sa schvaľuje a zadáva po celých dňoch); prenesené staré záznamy majú vždy 1 deň, aj keď išlo o nepracovný deň.
+
+### Etapa D – mesačný výkaz a uzávierka (*Dochádzka → Môj mesačný výkaz*, *Mesačné výkazy*)
+Rozsah schválil PO 21. 12. 2026 („podľa odporúčaní“).
+- **Začiatok evidencie:** výkazy sa počítajú od dátumu, ktorý nastaví admin (*Mesačné výkazy → Dochádzka sa eviduje od*). Pri prechode na verziu databázy 27 sa nastaví 1. deň nasledujúceho mesiaca (pri inštalácii v decembri 2026 je to 1. 1. 2027). Dátum nemožno posunúť za mesiac, ktorý je už uzavretý.
+- **Fond pracovného času** = minúty podľa rozvrhu v pracovných dňoch bez sviatkov. Ak sa rozvrh líši od týždenného pracovného času, výkaz to vyznačí.
+- **Odpracovaný čas** z kiosku (obed sa odpočíta podľa rozvrhu); služobná cesta a práca z domu z plánu neprítomností sa pripočítajú, ostatné neprítomnosti znížia, koľko sa v daný deň očakáva. Celodenná služobná cesta nedáva stravné; krátka cesta označená na kiosku sa počíta ako práca.
+- **Nadčas:** kandidát je denný prebytok aspoň 15 minút, zaokrúhlený nadol na 15 minút, a celá práca v deň bez rozvrhu. Schvaľuje ho (aj čiastočne, s dôvodom) starosta, zástupca alebo osoba poverená schvaľovaním či mzdovou agendou. Zostatok sa vedie po mesiacoch, čerpá sa od najstarších (náhradné voľno a vyplatenie); mzdová agenda vidí upozornenie na nadčasy staršie ako 4 mesiace (§ 121 ZP). Nič sa nevypláca automaticky – vyplatenie zapíše mzdová agenda alebo starosta.
+- **Chýbajúci čas** (aspoň 15 minút) sa iba ukáže; mesiac sa uzavrie, až keď ho schvaľovateľ pri každom dni vysvetlí. Nič sa automaticky neodpočíta ani neprenáša.
+- **Uzavretie mesiaca:** zamestnanec potvrdí výkaz od 1. dňa nasledujúceho mesiaca, starosta alebo zástupca ho schváli (výkaz sa zmrazí s odtlačkom). Uzavretiu bránia neschválené nadčasy, nevysvetlený chýbajúci čas, nevybavené žiadosti o neprítomnosť alebo o doplnenie záznamu, chýbajúce doklady a neplatné dni. Schvaľovateľ môže mesiac vrátiť zamestnancovi; starosta ho môže s dôvodom znovu otvoriť (zápis do registra) a potom sa znova potvrdzuje a schvaľuje. Do uzavretého mesiaca nemožno zapisovať záznamy ani neprítomnosti.
+- **Potvrdenie za zamestnanca** (napr. celý mesiac na PN): starosta, zástupca alebo mzdová agenda, ak zamestnanec nepotvrdil a je dnes neprítomný alebo už uplynul 4. pracovný deň nasledujúceho mesiaca. Dôvod je povinný a ide do registra (iba odtlačok); zamestnanec dostane upozornenie. Schvaľuje iná osoba z vedenia, starosta môže schváliť aj mesiac, ktorý sám potvrdil.
+- **Pripomienky:** zamestnancovi 2. pracovný deň, starostovi 4. pracovný deň nasledujúceho mesiaca.
+- **Výstupy:** tlač výkazu (*Uložiť ako PDF* v prehliadači) a CSV v UTF-8 s oddeľovačom `;` (súhrn za mesiac a dni). Mzdová agenda vidí stav všetkých mesiacov. Mesiace, nadčasy, vyplatenia a vysvetlenia sú v exporte *Moje údaje*.
+- **Pravidlá z implementácie (čakajú na potvrdenie PO):** predvolený začiatok evidencie 1. 1. 2027; uzavretiu bránia aj nevybavené žiadosti, doplnené záznamy a neplatné dni; nikto nerozhoduje o vlastných nadčasoch, chýbajúcom čase ani vyplateniach.
+- **Obmedzenia:** zapísané vyplatenie nadčasov sa nedá zmazať; čerpanie nadčasov od najstarších a upozornenie na nadčasy staršie ako 4 mesiace nemajú vlastný automatický test; sadzby stravného nie sú zadané (výkaz ukazuje „sadzba nezadaná“); okná na zadanie nadčasu, vysvetlenia, schválenia a potvrdenia za zamestnanca neboli vyskúšané klikaním v prehliadači (pokrývajú ich testy API).
 
 ### Tablet na úrade (`/tablet`)
 Jeden tablet pri vchode slúži občanom aj zamestnancom (rozhodnutie PO, 21. 12. 2026).
@@ -476,7 +491,7 @@ npm test
   - odkaz v pozvánke vedie na nastavenú adresu webu aj pri podvrhnutej hlavičke `Host`,
   - odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob a menovci st./ml., podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a ročný paušál, párovací kód (domácnosť, prevádzky s rovnakým IČO, upozornenie, odpojenie občanom, obmedzenie pokusov), registrácia s typom, adresou a kódom, Moje údaje, návrhy spárovania, import platiteľov z CSV, spárovanie a odpojenie kont, priradenie a veľkosti nádob úradom, povinné a jedinečné číslo čipu pri priradení, výmena čipu so zablokovaním starého a históriou, ceny a zaplatené sumy od zamestnanca, preplatok a nedoplatok, API bez tokenu vypnuté); výpočet poplatku a čítanie súm v eurách majú samostatný test; čítanie CSV má samostatný test (UTF-8 aj windows-1250, `;` aj `,`, chybné riadky),
   - Poslať mail (bez e-mailových adries pre odosielateľa, filtre, skúšobná správa, kópia v konte, odhlásenie odkazom a podvrhnutý odkaz, odhlásený občan nedostane správu),
-  - dochádzka: kalendáre a nastavenia, kiosk (QR + PIN), doplnené záznamy a plán neprítomností (žiadosť a schválenie, lekár v hodinách, poldeň, PN s ePN, nárok a zostatok dovolenky, zrušenie so súhlasom, blokovanie termínov a objednaní občania na presun, šifrované doklady a prístup k nim, kalendár bez dôvodu, register bez druhu, export GDPR).
+  - dochádzka: kalendáre a nastavenia, kiosk (QR + PIN), doplnené záznamy a plán neprítomností (žiadosť a schválenie, lekár v hodinách, poldeň, PN s ePN, nárok a zostatok dovolenky, zrušenie so súhlasom, blokovanie termínov a objednaní občania na presun, šifrované doklady a prístup k nim, kalendár bez dôvodu, register bez druhu, export GDPR) a mesačný výkaz (fond bez sviatkov, nadčas po štvrťhodinách a čiastočné schválenie, vysvetlenie chýbajúceho času, stravné, potvrdenie a schválenie, potvrdenie za neprítomného zamestnanca, zákaz zmien v uzavretom mesiaci, znovuotvorenie, začiatok evidencie, vyplatenie nadčasov, CSV, register bez dôvodov, export GDPR).
 
 ## Bezpečnosť
 

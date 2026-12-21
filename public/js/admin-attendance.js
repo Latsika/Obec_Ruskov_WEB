@@ -1,6 +1,6 @@
 'use strict';
 // Záložka „Dochádzka“ (etapa A: pracovné kalendáre a nastavenia; etapa B v admin-attendance-kiosk.js;
-// etapa C – plán neprítomností – v admin-attendance-absences.js).
+// etapa C – plán neprítomností – v admin-attendance-absences.js; etapa D – mesačný výkaz – v admin-attendance-months.js).
 // Zamestnanec vidí svoj úväzok, rozvrh a výnimky. Starosta, poverené osoby a admin vidia všetkých;
 // nastavenia mení iba admin, poverené osoby prideľuje iba starosta.
 const ATT_DAYS = ['', 'Pondelok', 'Utorok', 'Streda', 'Štvrtok', 'Piatok', 'Sobota', 'Nedeľa'];
@@ -41,21 +41,24 @@ const attReadWeek = (prefix) => Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((w)
 VIEWS.attendance = async function () {
   const u = session.user;
   if (u.role === 'deputy') { // the deputy mayor: who is in, records and corrections only
-    main().innerHTML = '<h1>Dochádzka</h1><div id="att-lead"></div><div id="att-abs"></div>';
+    main().innerHTML = '<h1>Dochádzka</h1><div id="att-lead"></div><div id="att-months"></div><div id="att-abs"></div>';
     await attLead($('#att-lead'));
+    await attMonths($('#att-months'));
     return attAbsences($('#att-abs'));
   }
   if (u.role === 'employee') {
     const me = await api('/api/attendance/me');
-    main().innerHTML = `<h1>Dochádzka</h1><div id="att-kiosk-mine"></div><div id="att-abs"></div><div id="att-lead"></div>${attMine(me)}<div id="att-all"></div>`;
+    main().innerHTML = `<h1>Dochádzka</h1><div id="att-kiosk-mine"></div><div id="att-abs"></div><div id="att-month-mine"></div><div id="att-lead"></div><div id="att-months"></div>${attMine(me)}<div id="att-all"></div>`;
     await attKioskMine($('#att-kiosk-mine'));
     await attAbsences($('#att-abs'));
-    if (me.can_read_all) { await attLead($('#att-lead')); await attOverview($('#att-all')); }
+    await attMonthMine($('#att-month-mine'));
+    if (me.can_read_all) { await attLead($('#att-lead')); await attMonths($('#att-months')); await attOverview($('#att-all')); }
     return;
   }
-  main().innerHTML = `<h1>Dochádzka</h1>${u.role === 'admin' ? '<div id="att-kiosks"></div>' : ''}<div id="att-lead"></div><div id="att-abs"></div><div id="att-all"></div>`;
+  main().innerHTML = `<h1>Dochádzka</h1>${u.role === 'admin' ? '<div id="att-kiosks"></div>' : ''}<div id="att-lead"></div><div id="att-months"></div><div id="att-abs"></div><div id="att-all"></div>`;
   if (u.role === 'admin') await attKiosks($('#att-kiosks'));
   await attLead($('#att-lead'));
+  await attMonths($('#att-months'));
   await attAbsences($('#att-abs'));
   await attOverview($('#att-all'));
 };

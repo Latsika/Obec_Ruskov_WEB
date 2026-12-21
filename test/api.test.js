@@ -1104,8 +1104,80 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   assert.ok(exp.absences.absences.some((x) => x.kind === 'Doktor') && exp.absences.documents.length === 1 && exp.absences.vacation[0].entitled_days === 25, 'export GDPR obsahuje neprítomnosti');
   rawC.close();
   }
+  { // 21) Dochádzka etapa D: mesačný výkaz, nadčas so schválením, chýbajúci čas, uzávierka, preplatenie, CSV
+    const mon = (c, method, url, body) => c.call(method, `/api/attendance${url}`, body);
+    const abs2 = (c, method, url, body) => c.call(method, `/api/absences${url}`, body);
+    const rawD = new DatabaseSync(path.join(dir, 'ruskov.db'));
+    const now = new Date(); const P = new Date(Date.UTC(now.getFullYear(), now.getMonth() - 2, 1)).toISOString().slice(0, 7); // a month nothing else touched
+    assert.strictEqual((await mon(matrikarka, 'PUT', '/start-date', { date: `${P}-01` })).status, 403, 'začiatok evidencie nastavuje admin');
+    assert.strictEqual((await mon(adm, 'PUT', '/start-date', { date: 'x' })).status, 400);
+    assert.strictEqual((await mon(adm, 'PUT', '/start-date', { date: `${P}-01` })).status, 200);
+    // the default calendar: Mon, Tue, Thu 7:30–16:00, Wed 7:30–18:00, Fri 7:30–13:00, lunch 11:30–12:00
+    const PLAN = { 1: [450, 960], 2: [450, 960], 3: [450, 1080], 4: [450, 960], 5: [450, 780] };
+    const hol = new Set(rawD.prepare('SELECT date FROM att_holidays').all().map((r) => r.date));
+    const pDays = []; for (let d = new Date(`${P}-01T12:00:00Z`); d.toISOString().slice(0, 7) === P; d.setUTCDate(d.getUTCDate() + 1)) { const s = d.toISOString().slice(0, 10); if (PLAN[d.getUTCDay()] && !hol.has(s)) pDays.push(s); }
+    const wdP = (s) => new Date(`${s}T12:00:00Z`).getUTCDay();
+    const dOver = pDays.find((s) => wdP(s) === 1); const dShort = pDays.find((s) => wdP(s) === 2);
+    const ins = rawD.prepare("INSERT INTO att_punches (user_id, kind, date, minute, source) VALUES (?,?,?,?, 'kiosk')");
+    for (const s of pDays) { const [a, b] = PLAN[wdP(s)]; ins.run(matrikarkaId, 'in', s, a); ins.run(matrikarkaId, 'out', s, s === dOver ? b + 60 : s === dShort ? b - 60 : b); }
+    const fundP = pDays.reduce((sum, s) => sum + PLAN[wdP(s)][1] - PLAN[wdP(s)][0] - 30, 0);
+    let rep = (await mon(matrikarka, 'GET', `/months/mine?month=${P}`)).data.report;
+    assert.ok(rep.summary.fund === fundP && rep.summary.worked === fundP && rep.summary.overtime_pending === 60, 'fond podľa rozvrhu bez sviatkov, nadčas čaká');
+    assert.ok(rep.summary.meals.listky === pDays.length && rep.blockers.some((b) => b.type === 'overtime' && b.date === dOver) && rep.blockers.some((b) => b.type === 'missing' && b.date === dShort), 'stravné za dni nad 4 h, nadčas a chýbajúci čas na vyriešenie');
+    assert.strictEqual((await mon(matrikarka, 'POST', '/months/mine/confirm', { month: P })).status, 400, 'nepotvrdí sa s nevyriešenými bodmi');
+    assert.strictEqual((await mon(matrikarka, 'GET', `/months?month=${P}`)).status, 403, 'výkazy všetkých nevidí bežný zamestnanec');
+    assert.strictEqual((await mon(matrikarka, 'POST', `/overtime/${matrikarkaId}/${dOver}`, { minutes: 60 })).status, 403, 'o vlastnom nadčase nerozhoduje');
+    assert.ok((await mon(varga, 'GET', `/months?month=${P}`)).data.people.some((p) => p.user_id === matrikarkaId && p.blockers === 2), 'poverená osoba vidí stav všetkých');
+    assert.strictEqual((await mon(varga, 'POST', `/overtime/${matrikarkaId}/${dOver}`, { minutes: 50, note: 'x' })).status, 400, 'iba po štvrťhodinách');
+    assert.strictEqual((await mon(varga, 'POST', `/overtime/${matrikarkaId}/${dOver}`, { minutes: 45 })).status, 400, 'čiastočné schválenie s dôvodom');
+    rep = (await mon(varga, 'POST', `/overtime/${matrikarkaId}/${dOver}`, { minutes: 45, note: 'posledná štvrťhodina nebola nariadená' })).data.report;
+    assert.ok(rep.summary.overtime_approved === 45 && rep.summary.overtime_balance === 45, 'schválený nadčas ide do zostatku');
+    assert.strictEqual((await mon(varga, 'POST', `/shortfalls/${matrikarkaId}/${dShort}`, { note: '' })).status, 400, 'vysvetlenie s dôvodom');
+    rep = (await mon(varga, 'POST', `/shortfalls/${matrikarkaId}/${dShort}`, { note: 'dohodnutý skorší odchod' })).data.report;
+    assert.deepStrictEqual(rep.blockers, [], 'nič nebráni uzavretiu');
+    rep = (await mon(matrikarka, 'POST', '/months/mine/confirm', { month: P })).data.report;
+    assert.strictEqual(rep.status, 'confirmed', 'zamestnanec potvrdí mesiac');
+    // uzavretý mesiac je zamknutý
+    const pnKindD = rawD.prepare("SELECT id FROM att_time_kinds WHERE name = 'PN'").get().id;
+    const lockMsg = await abs2(mayor, 'POST', '/record', { user_id: matrikarkaId, kind_id: pnKindD, date_from: dShort, date_to: dShort });
+    assert.ok(lockMsg.status === 400 && /uzavretý/.test(lockMsg.data.error), 'do uzavretého mesiaca sa nič nezapíše');
+    assert.strictEqual((await mon(varga, 'POST', `/shortfalls/${matrikarkaId}/${dShort}`, { note: 'iné' })).status, 400, 'ani rozhodnutia');
+    assert.strictEqual((await mon(varga, 'POST', `/months/${matrikarkaId}/${P}/approve`)).status, 403, 'schvaľuje iba starosta alebo zástupca');
+    rep = (await mon(mayor, 'POST', `/months/${matrikarkaId}/${P}/approve`)).data.report;
+    assert.ok(rep.status === 'approved' && rep.frozen, 'starosta schváli, výkaz je zmrazený');
+    assert.strictEqual((await mon(mayor, 'POST', `/months/${matrikarkaId}/${P}/reopen`, { note: '' })).status, 400, 'otvorenie s dôvodom');
+    assert.strictEqual((await mon(adm, 'PUT', '/start-date', { date: `${P}-15` })).status, 400, 'začiatok evidencie nejde za uzavretý mesiac');
+    assert.strictEqual((await mon(mayor, 'POST', `/months/${matrikarkaId}/${P}/reopen`, { note: 'oprava preplatenia' })).data.report.status, 'open');
+    // preplatenie iba mzdová agenda alebo vedenie, najviac zostatok
+    assert.strictEqual((await mon(varga, 'POST', '/payouts', { user_id: matrikarkaId, month: P, hours: '0,5' })).status, 403, 'schvaľovateľ nepreplatí');
+    assert.strictEqual((await mon(mayor, 'POST', '/payouts', { user_id: matrikarkaId, month: P, hours: '1' })).status, 400, 'nie viac ako zostatok');
+    rep = (await mon(mayor, 'POST', '/payouts', { user_id: matrikarkaId, month: P, hours: '0,5', note: 'výplata' })).data.report;
+    assert.ok(rep.summary.paid_out === 30 && rep.summary.overtime_balance === 15 && rep.kinds.some((k) => k.kind === 'Preplatený nadčas'), 'preplatenie sa odpočíta zo zostatku');
+    const csvS = await mayor.raw('GET', `/api/attendance/months/export?month=${P}&type=summary`);
+    const csvText = csvS.body.toString('utf8');
+    assert.ok(csvS.status === 200 && /text\/csv/.test(csvS.headers.get('content-type')) && csvText.includes('Jana Nováková') && csvText.includes(';0,75;'), 'CSV súhrn pre mzdy');
+    const csvDays = (await mayor.raw('GET', `/api/attendance/months/export?month=${P}&type=days`)).body.toString('utf8');
+    assert.ok(csvDays.includes(`${dOver};8;9;Prítomnosť;9`) && csvDays.includes('Nadčas (schválený);0,75'), 'CSV po dňoch so slovnými názvami');
+    assert.strictEqual((await matrikarka.raw('GET', `/api/attendance/months/export?month=${P}`)).status, 403);
+    const monLedger = rawD.prepare("SELECT summary FROM attendance_ledger WHERE entity IN ('month','overtime','payout','shortfall')").all().map((r) => r.summary);
+    assert.ok(monLedger.some((s) => s.startsWith('Schválený mesačný výkaz')) && monLedger.some((s) => s.startsWith('Znova otvorený')) && !monLedger.some((s) => /nariadená|skorší/.test(s)), 'register bez dôvodov');
+    const expD = (await matrikarka.call('GET', '/api/account/export')).data;
+    assert.ok(expD.attendanceMonths.overtime.length === 1 && expD.attendanceMonths.payouts.length === 1, 'export GDPR obsahuje výkazy');
+    // za neprítomného zamestnanca potvrdí mesiac vedenie alebo mzdová agenda s dôvodom; schváli iná osoba, starosta aj sám
+    assert.strictEqual((await mon(varga, 'POST', `/months/${matrikarkaId}/${P}/confirm`, { note: 'PN' })).status, 403, 'osoba so schvaľovaním nepotvrdzuje za zamestnanca');
+    assert.strictEqual((await mon(mayor, 'POST', `/months/${matrikarkaId}/${P}/confirm`, { note: '' })).status, 400, 'potvrdenie za zamestnanca s dôvodom');
+    rep = (await mon(lead, 'POST', `/months/${matrikarkaId}/${P}/confirm`, { note: 'PN od začiatku mesiaca' })).data.report;
+    assert.ok(rep.status === 'confirmed' && rep.confirmed_for.by && rep.confirmed_for.note === 'PN od začiatku mesiaca', 'zástupca potvrdí za zamestnanca');
+    assert.strictEqual((await mon(lead, 'POST', `/months/${matrikarkaId}/${P}/approve`)).status, 403, 'kto potvrdil za zamestnanca, ten neschvaľuje');
+    assert.strictEqual((await mon(mayor, 'POST', `/months/${matrikarkaId}/${P}/approve`)).data.report.status, 'approved', 'schváli starosta');
+    await mon(mayor, 'POST', `/months/${matrikarkaId}/${P}/reopen`, { note: 'skúška' });
+    await mon(mayor, 'POST', `/months/${matrikarkaId}/${P}/confirm`, { note: 'OČR celý mesiac' });
+    assert.strictEqual((await mon(mayor, 'POST', `/months/${matrikarkaId}/${P}/approve`)).data.report.status, 'approved', 'starosta môže schváliť aj mesiac, ktorý sám potvrdil');
+    assert.ok(rawD.prepare("SELECT 1 FROM attendance_ledger WHERE action = 'month.confirm_for'").get(), 'potvrdenie za zamestnanca je v registri');
+    rawD.close();
+  }
   assert.strictEqual((await fetch(B + '/podanie')).status, 200, 'stránka Podateľňa');
   const hub = await (await fetch(B + '/napiste')).text();
   assert.ok(hub.includes('href="/podanie"') && hub.includes('href="/podnet"'), 'rozcestník Napíšte obci');
-  console.log('✓ API: dochádzka etapa C (plán neprítomností: žiadosť a schválenie, oznámenie lekára v hodinách, poldeň, PN s ePN od mzdovej agendy, nárok a zostatok dovolenky, zrušenie so súhlasom, oprava s dôvodom, blokovanie termínov a objednaní občania na presun, šifrované doklady s prístupom, kalendár bez dôvodu, register bez druhu, export GDPR), telefonická objednávka na iné oddelenie alebo ku kolegovi (adresár bez objednávok, upozornenie kolegu bez údajov občana), tlačivá k službám (nahrá oddelenie, stiahne ktokoľvek, kontrola formátu, QR kód pre tablet), tablet na úrade (objednávka bez konta iba zo zaregistrovaného tabletu, meno + telefón, limity), dochádzka etapa B (registrácia kiosku, QR z mobilu na jedno použitie + PIN so zablokovaním, tlačená karta, kto je na úrade, žiadosti a doplnené záznamy so schválením a registrom, odpracovaný čas bez obeda, nemennosť, uchovávanie 5 – 10 rokov, export GDPR, kamera iba na kiosku), dochádzka etapa A (kalendáre s platnosťou, úväzky, vlastný rozvrh, výnimky, sviatky podľa zákona, druhy času, stravné, poverenia iba starostom s registrom mimo Zastupiteľstva), reporty pre vedenie a poslancov (iba súhrnné čísla, oprávnenia, obdobie, CSV, audit), podateľňa (lehoty a pripomienky, prehľad pre vedenie, export pre registratúru, prílohy s kontrolou a nemennosťou, potvrdenie o prijatí s odtlačkom, oddelenie alebo spoločný zoznam, prevzatie, posunutie, odpoveď a doplnenie, stavy, zástupca starostu, nemenná história), oddelenia (správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného), kontakty na zamestnancov (iba admin, povinné oddelenie, fotka so súhlasom bez skrytých údajov, zakódovaný e-mail), odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob, podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a paušál, párovací kód (domácnosť, prevádzky s rovnakým IČO, upozornenie, odpojenie občanom, obmedzenie pokusov), registrácia s typom, adresou a kódom, Moje údaje, návrhy spárovania, import platiteľov z CSV, menovci st./ml., spárovanie a odpojenie kont, priradenie nádob, výmena čipu, veľkosti, ceny, preplatok a nedoplatok), odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
+  console.log('✓ API: dochádzka etapa D (mesačný výkaz: fond podľa rozvrhu bez sviatkov, nadčas po štvrťhodinách so schválením aj čiastočným, chýbajúci čas s vysvetlením, stravné, potvrdenie a schválenie, potvrdenie za neprítomného zamestnanca, zámok uzavretého mesiaca, znovuotvorenie s dôvodom, preplatenie najviac do zostatku, CSV súhrn a po dňoch, začiatok evidencie, register bez dôvodov, export GDPR), dochádzka etapa C (plán neprítomností: žiadosť a schválenie, oznámenie lekára v hodinách, poldeň, PN s ePN od mzdovej agendy, nárok a zostatok dovolenky, zrušenie so súhlasom, oprava s dôvodom, blokovanie termínov a objednaní občania na presun, šifrované doklady s prístupom, kalendár bez dôvodu, register bez druhu, export GDPR), telefonická objednávka na iné oddelenie alebo ku kolegovi (adresár bez objednávok, upozornenie kolegu bez údajov občana), tlačivá k službám (nahrá oddelenie, stiahne ktokoľvek, kontrola formátu, QR kód pre tablet), tablet na úrade (objednávka bez konta iba zo zaregistrovaného tabletu, meno + telefón, limity), dochádzka etapa B (registrácia kiosku, QR z mobilu na jedno použitie + PIN so zablokovaním, tlačená karta, kto je na úrade, žiadosti a doplnené záznamy so schválením a registrom, odpracovaný čas bez obeda, nemennosť, uchovávanie 5 – 10 rokov, export GDPR, kamera iba na kiosku), dochádzka etapa A (kalendáre s platnosťou, úväzky, vlastný rozvrh, výnimky, sviatky podľa zákona, druhy času, stravné, poverenia iba starostom s registrom mimo Zastupiteľstva), reporty pre vedenie a poslancov (iba súhrnné čísla, oprávnenia, obdobie, CSV, audit), podateľňa (lehoty a pripomienky, prehľad pre vedenie, export pre registratúru, prílohy s kontrolou a nemennosťou, potvrdenie o prijatí s odtlačkom, oddelenie alebo spoločný zoznam, prevzatie, posunutie, odpoveď a doplnenie, stavy, zástupca starostu, nemenná história), oddelenia (správa adminom, záložka v sekcii Úrad, skrytie, zmazanie iba nepoužívaného), kontakty na zamestnancov (iba admin, povinné oddelenie, fotka so súhlasom bez skrytých údajov, zakódovaný e-mail), odpady (verejné súčty bez čísel nádob, skryté malé súčty, môj odpad, CSV s kontrolou a prepisom, majitelia nádob, podnikatelia a firmy s IČO a prevádzkami, cenník podľa kategórie a paušál, párovací kód (domácnosť, prevádzky s rovnakým IČO, upozornenie, odpojenie občanom, obmedzenie pokusov), registrácia s typom, adresou a kódom, Moje údaje, návrhy spárovania, import platiteľov z CSV, menovci st./ml., spárovanie a odpojenie kont, priradenie nádob, výmena čipu, veľkosti, ceny, preplatok a nedoplatok), odkaz v pozvánke odolný voči podvrhnutej hlavičke Host, pozvánka s oddelením, Poslať mail, overenie e-mailu pri registrácii, viac oddelení na zamestnanca, počet kusov, kolízie termínov, povinné 2FA, záložné kódy, pozvánky, Zastupiteľstvo, podnety bez prihlásenia, nemenný register');
 })().catch((e) => { console.error('✗', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
