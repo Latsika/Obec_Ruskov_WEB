@@ -221,7 +221,7 @@ Jedna položka v hornej ponuke namiesto dvoch (rozhodnutie PO, 21. 12. 2026). Ro
 - **Úradná vec → podateľňa** (`/podanie`): matrika, stavebný úrad, dane a poplatky, žiadosti, oznámenia a otázky na úrad. Iba s prihlásením (konto s overeným e-mailom); neprihlásený vidí vysvetlenie a tlačidlo na prihlásenie alebo registráciu. Stránka ostáva viditeľná aj pre neprihlásených, aby občan zistil, že úradné veci sa dajú vybaviť elektronicky.
 - **Podnet z obce** (`/podnet`): porucha, neporiadok, žiadosť o odstránenie niečoho, nápad, pochvala; bez prihlásenia, aj anonymne. Podnet nie je úradné podanie.
 
-Obe stránky na seba navzájom odkazujú („Vybavujete úradnú vec? …“ / „Chcete nahlásiť poruchu? …“). Na overenie s obcou alebo DPO: či a ako na stránke podateľne uviesť, že podanie cez portál nenahrádza úradné elektronické podanie cez slovensko.sk s elektronickým podpisom.
+Obe stránky na seba navzájom odkazujú („Vybavujete úradnú vec? …“ / „Chcete nahlásiť poruchu? …“). Stránka podateľne zobrazuje dočasný oznam (rozhodnutie PO, 21. 12. 2026): „Podanie cez portál nenahrádza úradné elektronické podanie cez slovensko.sk s elektronickým podpisom.“ Definitívne znenie potvrdí obec alebo DPO.
 
 ## Elektronická podateľňa (`/podanie`)
 Hotové etapy A (podania), B (prílohy, potvrdenie o prijatí) a C (lehoty a upozornenia, prehľad pre vedenie, export pre registratúru).

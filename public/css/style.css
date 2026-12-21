@@ -796,3 +796,4 @@ body.tablet { overflow: hidden; }
 .write-card li { margin: .2rem 0; }
 .write-card .btn { margin-top: auto; align-self: flex-start; }
 .switch-hint { margin-top: .4rem; }
+.note-official { background: var(--gold-soft); border-radius: 10px; padding: .55rem .8rem; margin: .6rem 0 0; }
