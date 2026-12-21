@@ -121,7 +121,7 @@ function renderQueue() {
         <div class="qtime"><b>${h(b.start)}</b>${b.delay ? `<small>~${h(b.est_start)}</small>` : ''}</div>
         <div><strong>${h(b.name)}</strong> <span class="status booked">${STATE_SK[b.state]}</span>${b.delay ? ` <span class="badge soon">+${b.delay} min</span>` : ''}<br>
           <small class="muted">${h(b.service)}${b.qty_enabled ? ` · <strong>${b.quantity} × ${h(b.qty_label)}</strong>` : ''} · ${b.duration_min} min${b.note ? ' · ' + h(b.note) : ''}</small>
-          ${b.call ? `<div class="delay-note">${I.phone}<span>Telefonická objednávka – <strong>zavolajte ${h(b.guest_phone)}</strong>, že príde na rad približne o ${h(b.est_start)}.</span></div>` : ''}
+          ${b.call ? `<div class="delay-note">${I.phone}<span>${b.tablet ? 'Objednávka z tabletu' : 'Telefonická objednávka'} – <strong>zavolajte ${h(b.guest_phone)}</strong>, že príde na rad približne o ${h(b.est_start)}.</span></div>` : ''}
           ${b.delay >= d.notifyMin && !b.call && b.notified_delay ? '<small class="ok">✓ občan dostal upozornenie</small>' : ''}</div>
         <div class="chips"><button class="btn btn-primary btn-sm" data-q="checkin" data-id="${b.id}" ${serving ? 'disabled title="Najprv ukončite aktuálne vybavovanie"' : ''}>Prišiel</button><button class="btn btn-ghost btn-sm" data-q="noshow" data-id="${b.id}">Neprišiel</button></div></div>`).join('') || '<div class="empty">Nikto ďalší dnes nie je objednaný.</div>'}</div>
     ${done.length ? `<h3 class="block-sm">Vybavené dnes</h3><div class="table-wrap"><table class="table"><thead><tr><th>Plán</th><th>Občan</th><th>Služba</th><th>Skutočnosť</th><th>Trvanie</th></tr></thead><tbody>

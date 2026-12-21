@@ -1,11 +1,14 @@
 // Attendance kiosk on the office tablet: pairing, QR scanning (BarcodeDetector, no image is stored), PIN, event.
+// On /tablet the same screens sit in the attendance pane: the camera runs only while that pane is shown
+// (kioskPane.activate/deactivate), and the page hears 'kiosk:paired', 'kiosk:unpaired' and 'kiosk:done'.
 'use strict';
 
 const TOKEN_KEY = 'kiosk-token';
 const PERSON_TIMEOUT_MS = 90_000; // back to scanning when nobody finishes
 const DONE_MS = 5_000;
 const $k = (id) => document.getElementById(id);
-const state = { ticket: null, kind: null, pin: '', scanning: false, busy: false, timer: null };
+const state = { ticket: null, kind: null, pin: '', scanning: false, busy: false, timer: null, active: !document.body.classList.contains('tablet') };
+const signal = (name) => document.dispatchEvent(new CustomEvent(name));
 
 async function kioskApi(path, body) {
   const res = await fetch(path, {
@@ -15,15 +18,15 @@ async function kioskApi(path, body) {
     credentials: 'omit',
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) { localStorage.removeItem(TOKEN_KEY); show('k-pair'); }
+  if (res.status === 401) { localStorage.removeItem(TOKEN_KEY); show('k-pair'); signal('kiosk:unpaired'); }
   if (!res.ok) throw new Error(data.error || 'Spojenie so serverom zlyhalo.');
   return data;
 }
 
 function show(id) {
   for (const s of ['k-pair', 'k-scan', 'k-person', 'k-done']) $k(s).hidden = s !== id;
-  state.scanning = id === 'k-scan';
-  if (state.scanning) startCamera();
+  state.scanning = id === 'k-scan' && state.active;
+  if (state.scanning) startCamera(); else stopCamera();
 }
 function showError(msg) {
   const el = $k('k-error');
@@ -44,7 +47,12 @@ const fmtWorked = (m) => `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '
 let stream = null; let detector = null;
 async function startCamera() {
   const note = $k('k-cam-note');
-  if (!('BarcodeDetector' in window)) { note.textContent = 'Tento prehliadač nevie čítať QR kódy. Použite Chrome na tablete s Androidom alebo zadajte kód ručne.'; return; }
+  if (!('BarcodeDetector' in window)) { // e.g. Chrome on Windows: no camera, the code is typed or pasted
+    note.textContent = 'Tento prehliadač nevie čítať QR kódy. Použite Chrome na tablete s Androidom alebo zadajte kód ručne.';
+    $k('k-video').parentElement.hidden = true;
+    document.querySelector('.kiosk-manual').open = true;
+    return;
+  }
   try {
     detector = detector || new window.BarcodeDetector({ formats: ['qr_code'] });
     if (!stream) {
@@ -57,6 +65,11 @@ async function startCamera() {
   } catch {
     note.textContent = 'Kamera nie je dostupná. Povoľte prehliadaču prístup ku kamere alebo zadajte kód ručne.';
   }
+}
+function stopCamera() {
+  if (!stream) return;
+  for (const t of stream.getTracks()) t.stop();
+  stream = null; $k('k-video').srcObject = null;
 }
 async function scanLoop() {
   if (!state.scanning || state.busy) return;
@@ -113,7 +126,7 @@ async function punch() {
     $k('k-done-title').textContent = `${r.label} ${r.time}`;
     $k('k-done-text').textContent = `${r.name} · dnes odpracované ${fmtWorked(r.worked)}`;
     show('k-done');
-    resetTimer(DONE_MS, backToScan);
+    resetTimer(DONE_MS, () => { backToScan(); signal('kiosk:done'); });
   } catch (e) {
     state.pin = ''; renderPin(); showError(e.message);
     if (/vypršal|zablokovaný|nemožno/.test(e.message)) backToScan();
@@ -143,6 +156,7 @@ async function start() {
       $k('k-name').textContent = r.name;
       $k('k-pair-code').value = '';
       backToScan();
+      signal('kiosk:paired');
     } catch (e) { showError(e.message); }
   });
   $k('k-manual-form').addEventListener('submit', (ev) => {
@@ -151,7 +165,7 @@ async function start() {
     $k('k-manual-code').value = '';
     if (code) identify(code);
   });
-  if (!localStorage.getItem(TOKEN_KEY)) return show('k-pair');
+  if (!localStorage.getItem(TOKEN_KEY)) { show('k-pair'); return signal('kiosk:unpaired'); }
   try {
     const r = await kioskApi('/api/kiosk/status');
     $k('k-name').textContent = r.name;
@@ -160,4 +174,9 @@ async function start() {
   // the screen stays on (Wake Lock where available)
   try { await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
 }
+// used by the office tablet page: show or hide the attendance screens
+const kioskPane = {
+  activate() { state.active = true; if (localStorage.getItem(TOKEN_KEY)) backToScan(); },
+  deactivate() { state.active = false; if (localStorage.getItem(TOKEN_KEY)) backToScan(); else stopCamera(); },
+};
 start();

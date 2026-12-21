@@ -9,6 +9,9 @@ const attWorked = (m) => `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '
 const attKindOptions = (sel = '') => Object.entries(ATT_KINDS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${h(v)}</option>`).join('');
 const attThisMonth = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Bratislava' }).slice(0, 7);
 let attQrTimer = null;
+// Testing on a PC: Chrome on Windows cannot read QR codes with the camera, so on localhost the code can be copied
+// and pasted into the kiosk's manual entry. Never shown on the public site.
+const ATT_LOCAL_TEST = ['localhost', '127.0.0.1'].includes(location.hostname);
 
 /** Table of a month: one row per day with records. */
 function attDaysTable(m) {
@@ -89,8 +92,10 @@ async function attShowQr(box) {
       const c = await api('/api/attendance/my-code');
       box.innerHTML = `<div class="panel stack block-sm att-qr-panel"><div class="att-qr">${c.svg}</div>
         <p class="small muted">Kód platí ${c.expires_in} s a dá sa použiť raz, potom sa sám obnoví. Na kiosku zadáte PIN.</p>
-        <button class="btn btn-ghost btn-sm" type="button" id="att-qr-hide">Skryť kód</button></div>`;
+        <div class="chips">${ATT_LOCAL_TEST ? '<button class="btn btn-ghost btn-sm" type="button" id="att-qr-copy">Kopírovať kód (test)</button>' : ''}
+        <button class="btn btn-ghost btn-sm" type="button" id="att-qr-hide">Skryť kód</button></div></div>`;
       $('#att-qr-hide').onclick = () => { clearTimeout(attQrTimer); box.innerHTML = ''; };
+      if (ATT_LOCAL_TEST) $('#att-qr-copy').onclick = guard(async () => { await navigator.clipboard.writeText(c.payload); toast('Kód je skopírovaný. Na tablete ho vložte do „Zadať kód ručne“.'); });
       attQrTimer = setTimeout(load, Math.max(1, c.expires_in) * 1000 + 300);
     } catch (e) { box.innerHTML = `<p class="form-error">${h(e.message)}</p>`; }
   };

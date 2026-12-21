@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tablet na úrade – Obec Ruskov</title>
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/kiosk.js" defer></script>
+  <script src="/js/tablet-booking.js" defer></script>
+  <script src="/js/tablet.js" defer></script>
+</head>
+<body class="kiosk tablet">
+
+<!-- Objednať sa: predvolené okno tabletu -->
+<main class="tablet-pane" id="t-book" aria-label="Objednať sa na úrad" hidden>
+  <header class="tb-head">
+    <div>
+      <span class="kicker">Obecný úrad Ruskov</span>
+      <h1 id="tb-title">Objednať sa na úrad</h1>
+      <p class="muted tb-step" id="tb-step"></p>
+    </div>
+    <div class="chips">
+      <button class="btn btn-ghost tb-nav" type="button" id="tb-back" hidden>← Späť</button>
+      <button class="btn btn-ghost tb-nav" type="button" id="tb-restart" hidden>Začať znova</button>
+    </div>
+  </header>
+  <div id="tb-body" class="tb-body"></div>
+  <div class="form-error tb-error" id="tb-error" role="alert" hidden></div>
+</main>
+
+<!-- Dochádzka: rovnaké obrazovky ako /kiosk -->
+<main class="tablet-pane kiosk-main" id="t-att" aria-label="Dochádzka zamestnancov" hidden>
+  <header class="kiosk-top">
+    <div>
+      <div class="kiosk-clock" id="k-clock">--:--</div>
+      <div class="kiosk-date" id="k-date"></div>
+    </div>
+    <div class="kiosk-name muted" id="k-name"></div>
+  </header>
+
+  <section class="kiosk-card" id="k-pair" hidden>
+    <h1>Registrácia tabletu</h1>
+    <p class="muted">Administrátor vytvorí kiosk v časti Administrácia → Dochádzka → Kiosky a dá vám 8-miestny kód (platí 15 minút). Tablet potom slúži na dochádzku aj na objednávanie občanov.</p>
+    <form id="k-pair-form" class="kiosk-form">
+      <label for="k-pair-code">Registračný kód</label>
+      <input id="k-pair-code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD-EFGH" required>
+      <button class="btn btn-primary" type="submit">Zaregistrovať</button>
+    </form>
+  </section>
+
+  <section class="kiosk-card" id="k-scan" hidden>
+    <h1>Dochádzka – priložte kód z mobilu</h1>
+    <p class="muted">V portáli otvorte Administrácia → Dochádzka → <strong>Môj kód na kiosk</strong> a podržte mobil pred kamerou.</p>
+    <div class="kiosk-video-box"><video id="k-video" playsinline muted></video></div>
+    <p class="small muted" id="k-cam-note" role="status"></p>
+    <details class="kiosk-manual">
+      <summary>Zadať kód ručne</summary>
+      <form id="k-manual-form" class="kiosk-form">
+        <label for="k-manual-code">Kód</label>
+        <input id="k-manual-code" autocomplete="off" spellcheck="false">
+        <button class="btn btn-ghost" type="submit">Pokračovať</button>
+      </form>
+    </details>
+  </section>
+
+  <section class="kiosk-card" id="k-person" hidden>
+    <h1 id="k-person-name"></h1>
+    <p class="muted" id="k-person-state"></p>
+    <div class="kiosk-actions" id="k-actions"></div>
+    <div id="k-pin-box" hidden>
+      <p class="kiosk-chosen" id="k-chosen"></p>
+      <div class="kiosk-pin" id="k-pin" aria-live="polite"></div>
+      <div class="kiosk-keypad" id="k-keypad"></div>
+    </div>
+    <button class="btn btn-ghost" type="button" id="k-cancel">Zrušiť</button>
+  </section>
+
+  <section class="kiosk-card kiosk-done" id="k-done" hidden>
+    <div class="kiosk-done-mark" aria-hidden="true">✓</div>
+    <h1 id="k-done-title"></h1>
+    <p id="k-done-text"></p>
+  </section>
+
+  <div class="form-error kiosk-error" id="k-error" role="alert" hidden></div>
+  <p class="small muted kiosk-foot">Kamera nefotí a neukladá obraz. Zaznamená sa iba udalosť a čas.</p>
+</main>
+
+<!-- prepínač v pravom dolnom rohu -->
+<button class="tablet-switch" type="button" id="t-switch" hidden></button>
+</body>
+</html>

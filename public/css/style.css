@@ -729,3 +729,41 @@ body.kiosk { min-height: 100vh; }
 .att-qr-panel { justify-items: start; }
 .att-qr { width: min(300px, 78vw); background: #fff; padding: .6rem; border-radius: var(--radius); }
 .att-qr svg { width: 100%; height: auto; }
+
+/* ---------- Tablet na úrade (/tablet): Objednať sa + Dochádzka ---------- */
+body.tablet { overflow: hidden; }
+.tablet-pane { position: fixed; inset: 0; overflow-y: auto; padding: 1.4rem max(1rem, (100vw - 1100px) / 2) 190px; }
+.tablet-pane.kiosk-main { width: auto; margin: 0; }
+.tablet-switch { position: fixed; right: 24px; bottom: 24px; z-index: 50; width: 140px; height: 140px; border-radius: 50%; border: 0;
+  background: var(--green); color: #fff; box-shadow: 0 10px 30px -8px rgb(0 0 0 / .45); font: 700 1.05rem/1.15 var(--sans);
+  display: grid; place-content: center; justify-items: center; gap: .3rem; cursor: pointer; touch-action: manipulation; }
+.tablet-switch:active { transform: scale(.96); }
+.tablet-switch-icon { font-size: 2.2rem; line-height: 1; }
+:root[data-theme="dark"] .tablet-switch { color: #06130d; }
+.tb-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.tb-head h1 { font-size: clamp(1.8rem, 4.5vw, 2.6rem); margin: .2rem 0; }
+.tb-step { font-size: 1.15rem; margin: 0; }
+.tb-nav { font-size: 1.15rem; padding: .8rem 1.3rem; min-height: 56px; }
+.tb-pick { font-size: 1.25rem; font-weight: 600; }
+.tb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .9rem; }
+.tb-tile { display: grid; gap: .35rem; text-align: left; min-height: 104px; padding: 1.1rem 1.2rem; border-radius: var(--radius); border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow); font: 1.05rem/1.35 var(--sans); cursor: pointer; touch-action: manipulation; }
+.tb-tile b { font-size: 1.3rem; }
+.tb-tile span { color: var(--ink-2); }
+.tb-tile:active { background: var(--green-soft); }
+.tb-tile:disabled { opacity: .45; cursor: default; box-shadow: none; }
+.tb-times { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.tb-time { min-height: 84px; text-align: center; place-content: center; }
+.tb-qty { display: flex; align-items: center; gap: .8rem; font-size: 1.2rem; margin-bottom: 1rem; }
+.tb-qty b { min-width: 2ch; text-align: center; font-size: 1.5rem; }
+.tb-form { display: grid; gap: .7rem; max-width: 620px; }
+.tb-form label { font-weight: 600; font-size: 1.1rem; }
+.tb-form input[type=text], .tb-form input:not([type]), .tb-form input[type=tel] { font-size: 1.4rem; padding: .9rem 1rem; }
+.tb-check { display: flex; gap: .8rem; align-items: center; font-weight: 400 !important; }
+.tb-check input { width: 32px; height: 32px; flex: none; }
+.tb-submit { font-size: 1.3rem; padding: 1.1rem 1.6rem; min-height: 64px; justify-self: start; }
+.tb-done { text-align: center; justify-items: center; }
+.tb-code { font: 700 clamp(2.6rem, 9vw, 4.4rem)/1.1 var(--mono); letter-spacing: .06em; color: var(--green); }
+.tb-error { font-size: 1.15rem; margin-top: 1rem; }
+.tb-pager { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; font-size: 1.2rem; }
+.tb-pager .tb-nav:disabled { opacity: .4; }

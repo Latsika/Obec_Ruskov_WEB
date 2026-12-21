@@ -89,7 +89,7 @@ function bookingDialog(b) {
     <div class="dialog-body"><span class="status ${b.status}">${STATUS_SK[b.status]}</span>
       <dl class="kv"><dt>Termín</dt><dd>${h(fmtDay(b.date))}, ${h(b.start)}–${h(b.end)}</dd>
         ${b.arrived ? `<dt>Skutočnosť</dt><dd>príchod ${h(b.arrived)}${b.left ? `, odchod ${h(b.left)} (${b.left_min - b.arrived_min} min)` : ' – práve sa vybavuje'}</dd>` : b.delay ? `<dt>Odhad</dt><dd>~${h(b.est_start)} (+${b.delay} min)</dd>` : ''}
-        <dt>Občan</dt><dd>${h(b.citizen || b.guest_name || '—')}${b.citizen_email ? `<br><a href="mailto:${h(b.citizen_email)}">${h(b.citizen_email)}</a>` : ''}${b.guest_phone ? `<br><a href="tel:${h(b.guest_phone)}">${h(b.guest_phone)}</a>` : ''}${b.guest_name ? '<br><small class="muted">zapísané telefonicky</small>' : ''}</dd>
+        <dt>Občan</dt><dd>${h(b.citizen || b.guest_name || '—')}${b.citizen_email ? `<br><a href="mailto:${h(b.citizen_email)}">${h(b.citizen_email)}</a>` : ''}${b.guest_phone ? `<br><a href="tel:${h(b.guest_phone)}">${h(b.guest_phone)}</a>` : ''}${b.guest_name ? `<br><small class="muted">${b.created_by == null ? 'objednané na tablete na úrade' : 'zapísané telefonicky'}</small>` : ''}</dd>
         ${b.qty_enabled ? `<dt>Počet</dt><dd>${b.quantity} × ${h(b.qty_label)}</dd>` : ''}
         <dt>Vybaví</dt><dd>${h(b.employee || '—')}</dd><dt>Kód</dt><dd class="mono">${h(b.code)}</dd>
         ${b.note ? `<dt>Poznámka</dt><dd>${h(b.note)}</dd>` : ''}${b.requirements ? `<dt>Má priniesť</dt><dd>${h(b.requirements)}</dd>` : ''}</dl>

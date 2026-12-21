@@ -631,7 +631,7 @@ const mfa = require('./lib/mfa')({ route, need, json, HttpError, readJson, db, a
 
 // ---- objednávanie na úrad (oddelenia, služby, kalendár)
 const queue = require('./lib/queue')({ route, need, json, HttpError, readJson, db, audit, sec, getSettings });
-require('./lib/booking')({ route, need, json, HttpError, readJson, db, audit, sec, onChange: queue.recalc, onOfficeCancel: queue.officeCancel });
+require('./lib/booking')({ route, need, json, HttpError, readJson, db, audit, sec, onChange: queue.recalc, onOfficeCancel: queue.officeCancel, tabletAuth: (ctx) => attendanceKiosk.kioskOf(ctx) }); // tablet na úrade = zaregistrovaný kiosk
 
 // ---- priestor Zastupiteľstvo (poslanci, starosta, úrad)
 require('./lib/council')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, checkUpload, notify: queue.notify, ledger, backupsDir: cfg.backupsDir });
@@ -664,7 +664,7 @@ require('./lib/podnety')({ route, need, json, HttpError, readJson, readBody, db,
 // ---------------------------------------------------------------- statické súbory
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8' };
-const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html', '/odpady': 'odpady.html', '/kontakty': 'kontakty.html', '/podanie': 'podanie.html', '/kiosk': 'kiosk.html' };
+const PAGES = { '/': 'index.html', '/prihlasenie': 'prihlasenie.html', '/ucet': 'ucet.html', '/admin': 'admin.html', '/ochrana-udajov': 'ochrana-udajov.html', '/objednat': 'objednat.html', '/zabezpecenie': 'zabezpecenie.html', '/aktivacia': 'aktivacia.html', '/zastupitelstvo': 'zastupitelstvo.html', '/podnet': 'podnet.html', '/overenie': 'overenie.html', '/odhlasit': 'odhlasit.html', '/odpady': 'odpady.html', '/kontakty': 'kontakty.html', '/podanie': 'podanie.html', '/kiosk': 'kiosk.html', '/tablet': 'tablet.html' };
 function serveStatic(req, res, pathname) {
   const rel = PAGES[pathname] || pathname.slice(1);
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
@@ -697,8 +697,8 @@ const server = http.createServer(async (req, res) => {
   try {
     if (!url.pathname.startsWith('/api/')) {
       if (!['GET', 'HEAD'].includes(req.method)) throw new HttpError(405, 'Metóda nie je povolená.');
-      // the attendance kiosk reads QR codes with the tablet camera; every other page keeps the camera off
-      if (url.pathname === '/kiosk') res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
+      // the attendance kiosk (also inside the office tablet page) reads QR codes with the camera; every other page keeps it off
+      if (url.pathname === '/kiosk' || url.pathname === '/tablet') res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
       return serveStatic(req, res, url.pathname);
     }
     if (!apiLimiter.hit(clientIp(req)).allowed) throw new HttpError(429, 'Príliš veľa požiadaviek.');

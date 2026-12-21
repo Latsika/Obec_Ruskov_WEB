@@ -85,6 +85,7 @@ Občana si vytvoríte sami cez **Registráciu** na stránke Prihlásenie. Pred p
 | Reporty pre poslancov (súhrnné čísla) | http://localhost:3000/zastupitelstvo#reporty |
 | Dochádzka: kalendáre, nastavenia, môj kód na kiosk, kto je na úrade, doplnené záznamy, kiosky (zamestnanec, starosta, zástupca, poverené osoby, admin) | http://localhost:3000/admin#attendance |
 | Dochádzka: kiosk na tablete (registrácia kódom od admina) | http://localhost:3000/kiosk |
+| Tablet na úrade: Objednať sa bez konta + Dochádzka (registrácia kódom od admina) | http://localhost:3000/tablet |
 | Kontakty na zamestnancov úradu | http://localhost:3000/kontakty |
 | Kontakty a oddelenia: správa (iba admin) | http://localhost:3000/admin#contacts |
 | Odpady: súčty za obec a môj odpad | http://localhost:3000/odpady |
@@ -263,6 +264,17 @@ Hotové etapy A (pracovné kalendáre a nastavenia) a B (kiosk na úrade). Ďal�
 - **Nemennosť a uchovávanie:** záznamy sa nedajú zmeniť (databázový trigger). Uchovávajú sa **5 rokov** po skončení roka (rozhodnutie PO, 21. 12. 2026; admin môže nastaviť 5 – 10 rokov), potom sa automaticky zmažú. Databáza nedovolí zmazať záznam mladší ako 5 rokov.
 - **GDPR:** záznamy a žiadosti zamestnanca sú v exporte *Moje údaje*. Konto so záznamami dochádzky si zamestnanec nezmaže sám (záznamy sa musia uchovať); konto deaktivuje admin.
 - **Zatiaľ nie je:** práca kiosku bez siete (etapa B2), skúška čítania QR na skutočnom tablete.
+
+### Tablet na úrade (`/tablet`)
+Jeden tablet pri vchode slúži občanom aj zamestnancom (rozhodnutie PO, 21. 12. 2026).
+- **Objednať sa** je predvolené okno na celú obrazovku. Občan sa objedná **bez konta**: oddelenie → služba → deň (po 14 dňoch šípkami Späť / Ďalej, najviac 60 dní dopredu ako na webe) → čas → meno a priezvisko + telefón → informácia o spracovaní údajov → kód termínu na obrazovke (SMS sa neposiela). Na jedno telefónne číslo najviac 2 aktívne termíny; z jedného tabletu najviac 30 objednávok za hodinu. Po 2 minútach bez dotyku sa formulár vymaže.
+- Objednávka bez konta ide **iba zo zaregistrovaného tabletu** (rovnaký kľúč ako kiosk dochádzky), z verejného webu nie. Na úrade sa ukáže v kalendári a v rade s menom a telefónom („objednané na tablete na úrade“); zrušiť ju môže iba úrad. Meno a telefón sa vymažú 365 dní po termíne (ako pri telefonických objednávkach). Text v Ochrane osobných údajov je návrh na posúdenie DPO.
+- **Dochádzka** sa otvorí okrúhlym tlačidlom vpravo dole (140 px). Potom je na celej obrazovke a v rohu je tlačidlo *Objednať sa*. Späť na objednávanie sa tablet prepne sám po 60 sekundách bez dotyku alebo 5 sekúnd po zázname. Kamera beží iba počas zobrazenej dochádzky.
+
+**Test na počítači:**
+1. Spustite server (`npm start`) a prihláste sa ako admin: *Administrácia → Dochádzka → Kiosky → Vytvoriť kiosk*, opíšte kód.
+2. Otvorte tablet ako samostatné okno: `"C:\Program Files\Google\Chrome\Application\chrome.exe" --app=http://localhost:3000/tablet` (celá obrazovka F11; režim bez ovládania prehliadača: `--kiosk`, zavrie sa Alt+F4). Alebo otvorte http://localhost:3000/tablet v bežnej karte. Zadajte kód.
+3. Dochádzka: v inom prehliadači (alebo okne inkognito) sa prihláste ako zamestnanec, nastavte PIN, otvorte *Môj kód na kiosk* a kliknite **Kopírovať kód (test)** (tlačidlo je iba na localhoste). Na tablete ho vložte do *Zadať kód ručne* do 30 sekúnd. Chrome na Windows nevie čítať QR kamerou; kameru vyskúšajte na tablete s Androidom.
 
 ## Kontakty na zamestnancov (`/kontakty`)
 - Stránka **Kontakty** zobrazí zamestnancov podľa oddelení: fotka (alebo iniciály), meno s titulom, pozícia, služobný telefón, mobil a e-mail. Pri oddelení je aj jeho spoločný telefón, e-mail a miesto. Kontakt vo viacerých oddeleniach je v každom z nich. **Oddelenie je pri kontakte povinné**, aby občan vedel, kam píše. Odkaz *Kontakt* v menu vedie sem, úradné hodiny a adresa ostávajú v pätičke.
