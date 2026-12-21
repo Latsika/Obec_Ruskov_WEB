@@ -94,6 +94,7 @@ async function openFiling(id) {
     <h4 class="kicker">História</h4>
     <ol class="filing-events">${events.map((ev) => `<li class="${ev.kind === 'note' ? 'note' : ''}"><span class="small muted">${filingTime(ev.created_at)} · ${h(FILING_KIND[ev.kind] || ev.kind)} · ${h(ev.actor_name)}${ev.visible_to_citizen ? '' : ' · nevidí občan'}</span>
       <p class="pre-wrap">${h(ev.text)}${ev.detail ? '\n' + h(ev.detail) : ''}</p>${filingFilesList(ev.files)}</li>`).join('')}</ol>
+    ${canHandle ? '' : '<p class="result-box small">Toto podanie vybavuje oddelenie, ktorému patrí. Vidíte ho len na čítanie.</p>'}
     <div class="chips">${canHandle && f.assignee_id !== me ? '<button class="btn btn-primary btn-sm" type="button" id="fs-take">Prevziať</button>' : ''}</div>
     ${canAssign ? `<form class="stack" id="fs-assign"><h4>Prideliť alebo posunúť</h4><div class="form-grid">
       <div class="field"><label for="fs-dept">Oddelenie</label><select id="fs-dept">${f.department_id === null ? '<option value="">Spoločný zoznam</option>' : ''}${m.departments.map((d) => `<option value="${d.id}" ${d.id === f.department_id ? 'selected' : ''}>${h(d.name)}</option>`).join('')}</select></div>
