@@ -305,7 +305,7 @@ Rozsah schválil PO 21. 12. 2026 („podľa odporúčaní“).
 - **Potvrdenie za zamestnanca** (napr. celý mesiac na PN): starosta, zástupca alebo mzdová agenda, ak zamestnanec nepotvrdil a je dnes neprítomný alebo už uplynul 4. pracovný deň nasledujúceho mesiaca. Dôvod je povinný a ide do registra (iba odtlačok); zamestnanec dostane upozornenie. Schvaľuje iná osoba z vedenia, starosta môže schváliť aj mesiac, ktorý sám potvrdil.
 - **Pripomienky:** zamestnancovi 2. pracovný deň, starostovi 4. pracovný deň nasledujúceho mesiaca.
 - **Výstupy:** tlač výkazu (*Uložiť ako PDF* v prehliadači) a CSV v UTF-8 s oddeľovačom `;` (súhrn za mesiac a dni). Mzdová agenda vidí stav všetkých mesiacov. Mesiace, nadčasy, vyplatenia a vysvetlenia sú v exporte *Moje údaje*.
-- **Pravidlá z implementácie (čakajú na potvrdenie PO):** predvolený začiatok evidencie 1. 1. 2027; uzavretiu bránia aj nevybavené žiadosti, doplnené záznamy a neplatné dni; nikto nerozhoduje o vlastných nadčasoch, chýbajúcom čase ani vyplateniach.
+- **Pravidlá z implementácie (potvrdené PO 31. 12. 2026):** predvolený začiatok evidencie 1. 1. 2027; uzavretiu bránia aj nevybavené žiadosti, doplnené záznamy a neplatné dni; nikto nerozhoduje o vlastných nadčasoch, chýbajúcom čase ani vyplateniach.
 - **Obmedzenia:** zapísané vyplatenie nadčasov sa nedá zmazať; čerpanie nadčasov od najstarších a upozornenie na nadčasy staršie ako 4 mesiace nemajú vlastný automatický test; sadzby stravného nie sú zadané (výkaz ukazuje „sadzba nezadaná“); okná na zadanie nadčasu, vysvetlenia, schválenia a potvrdenia za zamestnanca neboli vyskúšané klikaním v prehliadači (pokrývajú ich testy API).
 
 ### Tablet na úrade (`/tablet`)
