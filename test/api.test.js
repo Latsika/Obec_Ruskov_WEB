@@ -746,7 +746,7 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
   const aov = (await att(adm, 'GET', '/overview')).data;
   assert.strictEqual(aov.default_now.week_minutes, 39 * 60, 'predvolený kalendár má 39 h týždenne');
   assert.strictEqual(aov.default_now.days[3].end, '18:00', 'v stredu do 18:00');
-  assert.strictEqual(aov.kinds.length, 15, '15 predvolených druhov času (v26 pridala Prácu z domu a Inú neprítomnosť)');
+  assert.strictEqual(aov.kinds.length, 16, '16 predvolených druhov času (v26 pridala Prácu z domu a Inú neprítomnosť, v29 Osobný odchod)');
   assert.ok(aov.employees.some((e) => e.id === matrikarkaId) && !aov.employees.some((e) => e.id === depUser.id), 'dochádzku majú iba zamestnanci');
   const seededHolidays = rawF.prepare("SELECT date FROM att_holidays WHERE date IN ('2026-05-08','2026-09-15','2027-05-08','2027-09-15','2027-03-26')").all().map((r) => r.date).sort();
   assert.deepStrictEqual(seededHolidays, ['2027-03-26', '2027-05-08', '2027-09-15'], 'v roku 2026 nie sú 8. máj a 15. september dňami pracovného pokoja, v roku 2027 áno');
@@ -1175,6 +1175,129 @@ const nextWorkday =() => { const d = new Date(); do d.setDate(d.getDate() + 1); 
     assert.strictEqual((await mon(mayor, 'POST', `/months/${matrikarkaId}/${P}/approve`)).data.report.status, 'approved', 'starosta môže schváliť aj mesiac, ktorý sám potvrdil');
     assert.ok(rawD.prepare("SELECT 1 FROM attendance_ledger WHERE action = 'month.confirm_for'").get(), 'potvrdenie za zamestnanca je v registri');
     rawD.close();
+  }
+  { // 22) Dochádzka etapa B2: osobné odchody (lekár, OČR, iný), pravidlo 4 hodín, kiosk bez siete, OČR bez ePN
+    const crypto = require('node:crypto');
+    const { nowLocal, addDays } = require('../lib/time');
+    const H = require('../lib/attendance-kiosk').helpers;
+    const rawB = new DatabaseSync(path.join(dir, 'ruskov.db'));
+    const abs3 = (c, method, url, body) => c.call(method, `/api/absences${url}`, body);
+    // pravidlo 4 hodín (jednotkovo): bez návratu a menej ako 4 h práce = bez obeda; po návrate rozhoduje súčet
+    const plan = { start: 450, end: 960, lunch_start: 690, lunch_end: 720 };
+    const ev = (...xs) => xs.map(([kind, minute, reason]) => ({ kind, minute, reason }));
+    assert.ok(H.shortPersonalDay(ev(['in', 540], ['out', 750, 'doctor'])) && H.workedMinutes(ev(['in', 540], ['out', 750, 'doctor']), plan) === 210, 'menej ako 4 h a bez návratu: obed sa neodpočíta');
+    assert.strictEqual(H.workedMinutes(ev(['in', 540], ['out', 750]), plan), 180, 'bežný odchod: obed sa odpočíta');
+    assert.strictEqual(H.workedMinutes(ev(['in', 450], ['out', 720, 'doctor']), plan), 240, 'aspoň 4 h: obed sa odpočíta');
+    const back = ev(['in', 540], ['out', 750, 'doctor'], ['in', 800], ['out', 960]);
+    assert.ok(!H.shortPersonalDay(back) && H.workedMinutes(back, plan) === 340 && H.replayDay(back).ok, 'po návrate rozhoduje súčet');
+    assert.strictEqual(H.replayDay(ev(['in', 450], ['out', 600, 'ocr'])).state, 'away', 'osobný odchod = stav na osobnom odchode');
+    assert.ok(!H.replayDay(ev(['in', 450], ['out', 600, 'ocr'], ['trip_in', 650])).ok, 'z osobného odchodu iba návrat');
+
+    // kiosk a zamestnanec (Varga) s rozvrhom na celý deň dnes
+    const kB = await att(adm, 'POST', '/kiosks', { name: 'Kiosk B2' });
+    const kb = (await kiosk('', '/api/kiosk/pair', { code: kB.data.code })).data.token;
+    const st = (await kiosk(kb, '/api/kiosk/status')).data;
+    assert.ok(st.pin_key && Number.isFinite(st.server_time) && st.offline_hours === 72, 'kiosk dostane verejný kľúč na PIN a čas servera');
+    assert.ok(!fs.readFileSync(path.join(dir, 'secrets', 'kiosk-pin.pem'), 'utf8').includes('PUBLIC'), 'súkromný kľúč je iba na serveri');
+    assert.strictEqual((await att(varga, 'PUT', '/pin', { pin: '7319', pin2: '7319', password: 'Zamestnanec-2026!' })).status, 200);
+    const today = nowLocal().date;
+    const hol = new Set(rawB.prepare('SELECT date FROM att_holidays').all().map((r) => r.date));
+    const exc = (date, start, end, ls = null, le = null) => { rawB.prepare('DELETE FROM att_day_exceptions WHERE user_id = ? AND date = ?').run(vargaId, date); rawB.prepare("INSERT INTO att_day_exceptions (user_id, date, start_min, end_min, lunch_start, lunch_end, reason) VALUES (?,?,?,?,?,?, 'test B2')").run(vargaId, date, start, end, ls, le); };
+    exc(today, 0, 1439);
+    const todayHoliday = rawB.prepare('SELECT date, name FROM att_holidays WHERE date = ?').get(today); // the test may run on a holiday
+    if (todayHoliday) rawB.prepare('DELETE FROM att_holidays WHERE date = ?').run(today);
+    const vSecret = rawB.prepare('SELECT qr_secret FROM att_keys WHERE user_id = ?').get(vargaId).qr_secret;
+    const vQr = (ms = Date.now()) => { const s = H.qrStep(ms); return `RA1.${vargaId}.${s}.${H.qrMac(vSecret, vargaId, s)}`; };
+    const usedSteps = new Set();
+    const freshQr = () => { const c = H.qrStep(); const s = [c, c + 1, c - 1].find((x) => !usedSteps.has(x)); usedSteps.add(s); return vQr(s * 30_000 + 1000); };
+    const online = async (kind, reason) => {
+      const id = await kiosk(kb, '/api/kiosk/identify', { code: freshQr() });
+      return { id, p: id.data?.ticket ? await kiosk(kb, '/api/kiosk/punch', { ticket: id.data.ticket, pin: '7319', kind, reason }) : null };
+    };
+    let o = await online('in', null);
+    assert.ok(o.p.status === 201 && !o.id.data.actions.some((a) => a.reason), 'mimo úradu: bez osobných odchodov');
+    const id2 = await kiosk(kb, '/api/kiosk/identify', { code: freshQr() });
+    assert.deepStrictEqual(id2.data.actions.filter((a) => a.reason).map((a) => a.reason), ['doctor', 'ocr', 'other'], 'v práci: tri osobné odchody');
+    assert.strictEqual((await kiosk(kb, '/api/kiosk/punch', { ticket: id2.data.ticket, pin: '7319', kind: 'in', reason: 'doctor' })).status, 400, 'dôvod iba pri odchode');
+    const pOut = await kiosk(kb, '/api/kiosk/punch', { ticket: id2.data.ticket, pin: '7319', kind: 'out', reason: 'doctor' });
+    assert.ok(pOut.status === 201 && pOut.data.label === 'Odchod – lekár' && pOut.data.state === 'na osobnom odchode', 'odchod k lekárovi');
+    let mineV = (await abs3(varga, 'GET', '/mine')).data;
+    const docToday = mineV.absences.find((a) => a.date_from === today && a.kind === 'Doktor');
+    assert.ok(docToday && docToday.status === 'reported' && docToday.end === '23:59', 'lekár v pláne do konca pracovného času');
+    const id3 = await kiosk(kb, '/api/kiosk/identify', { code: freshQr() });
+    assert.ok(id3.data.actions.length === 1 && id3.data.actions[0].label === 'Návrat z osobného odchodu', 'z osobného odchodu iba návrat');
+    assert.strictEqual((await kiosk(kb, '/api/kiosk/punch', { ticket: id3.data.ticket, pin: '7319', kind: 'in' })).status, 201);
+    mineV = (await abs3(varga, 'GET', '/mine')).data;
+    const docAfter = mineV.absences.find((a) => a.id === docToday.id);
+    assert.ok(!docAfter || ['withdrawn', 'reported'].includes(docAfter.status), 'návrat upraví záznam v pláne');
+    assert.ok(rawB.prepare("SELECT 1 FROM attendance_ledger WHERE summary LIKE 'Osobný odchod z kiosku%' AND summary NOT LIKE '%Doktor%'").get(), 'register bez druhu neprítomnosti');
+
+    // bez siete: deň D (včera alebo predvčerom, nie sviatok), rozvrh 7:30 – 16:00, obed 11:30 – 12:00
+    const D = [addDays(today, -1), addDays(today, -2)].find((d) => !hol.has(d));
+    exc(D, 450, 960, 690, 720);
+    const msAt = (date, min) => { const g = Date.parse(`${date}T00:00:00Z`) + min * 60_000; const l = H.localAt(g); return g - ((Date.parse(`${l.date}T00:00:00Z`) + l.min * 60_000) - g); };
+    const pub = crypto.createPublicKey({ key: Buffer.from(st.pin_key, 'base64'), format: 'der', type: 'spki' });
+    const seal = (ref, pin) => crypto.publicEncrypt({ key: pub, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, Buffer.from(JSON.stringify({ ref, pin }))).toString('base64');
+    let n = 0;
+    const item = (min, kind, reason = null, extra = {}) => { const ref = `b2test-${String(++n).padStart(4, '0')}-xxxxxx`; const at = msAt(D, min); return { ref, code: vQr(at), kind, reason, pin: seal(ref, '7319'), at, ...extra }; };
+    const off = (items, token = kb) => kiosk(token, '/api/kiosk/offline', { items });
+    assert.strictEqual((await off([item(480, 'in')], 'x'.repeat(43))).status, 401, 'iba zaregistrovaný kiosk');
+    assert.strictEqual((await off([])).status, 400);
+    const i1 = item(480, 'in'); const i2 = item(600, 'out', 'doctor'); const i3 = item(660, 'in'); const i4 = item(780, 'out', 'other');
+    let r = (await off([i4, i2, i1, i3])).data.results; // poradie podľa času záznamu
+    assert.deepStrictEqual(r.map((x) => x.status), ['accepted', 'accepted', 'accepted', 'accepted'], 'štyri záznamy bez siete prijaté');
+    assert.ok((await off([i1])).data.results[0].again, 'opakované odoslanie nič nezdvojí');
+    assert.strictEqual(rawB.prepare('SELECT COUNT(*) c FROM att_punches WHERE user_id = ? AND date = ? AND offline = 1').get(vargaId, D).c, 4, 'záznamy sú označené „bez siete“');
+    const dDay = (await abs3(varga, 'GET', `/mine?year=${D.slice(0, 4)}`)).data.absences.filter((a) => a.date_from === D);
+    const dDoc = dDay.find((a) => a.kind === 'Doktor'); const dPers = dDay.find((a) => a.code === 'personal');
+    assert.ok(dDoc && dDoc.start === '10:00' && dDoc.end === '11:00' && dDoc.status === 'reported', 'lekár 10:00 – 11:00 (návrat skrátil záznam)');
+    assert.ok(dPers && dPers.start === '13:00' && dPers.end === '16:00' && dPers.status === 'requested', 'iný odchod do konca pracovného času čaká na druh');
+    // odmietnuté: chybný PIN, PIN z iného záznamu, starý, z budúcnosti, starý QR kód
+    const wrongPin = item(800, 'trip_out'); wrongPin.pin = seal(wrongPin.ref, '0000');
+    const movedPin = item(810, 'trip_out'); movedPin.pin = i1.pin;
+    const tooOld = item(820, 'in', null, { at: Date.now() - 73 * 3_600_000 });
+    const future = item(830, 'in', null, { at: Date.now() + 20 * 60_000 });
+    const staleQr = item(840, 'in', null, { code: vQr() });
+    r = (await off([wrongPin, movedPin, tooOld, future, staleQr])).data.results;
+    const msg = (ref) => r.find((x) => x.ref === ref);
+    assert.ok(r.every((x) => x.status === 'rejected'), 'chybné záznamy sa odmietnu');
+    assert.ok(/Nesprávny PIN/.test(msg(wrongPin.ref).message) && /Nesprávny PIN/.test(msg(movedPin.ref).message), 'PIN platí iba pre svoj záznam');
+    assert.ok(/72 hodín/.test(msg(tooOld.ref).message) && /budúcnosti/.test(msg(future.ref).message) && /neplatí/.test(msg(staleQr.ref).message), 'lehota 72 h, čas a QR kód podľa času záznamu');
+    assert.strictEqual(rawB.prepare('SELECT pin_failed FROM att_keys WHERE user_id = ?').get(vargaId).pin_failed, 2, 'chybné PIN-y bez siete sa počítajú do zablokovania');
+    assert.ok(rawB.prepare("SELECT 1 FROM audit WHERE action = 'attendance.offline_rejected'").get(), 'odmietnutie je v audite');
+    rawB.prepare('UPDATE att_keys SET pin_failed = 0 WHERE user_id = ?').run(vargaId);
+    // iný odchod: druh určí zamestnanec, nie schvaľovateľ
+    assert.strictEqual((await abs3(mayor, 'POST', `/${dPers.id}/decide`, { approve: true })).status, 400, 'bez druhu sa neschvaľuje');
+    assert.strictEqual((await abs3(matrikarka, 'POST', `/${dPers.id}/kind`, { kind_id: 1 })).status, 404, 'druh určuje iba zamestnanec');
+    const unpaid = mineV.personal_choices.find((k) => k.code === 'unpaid');
+    assert.deepStrictEqual(mineV.personal_choices.map((k) => k.code), ['nv', 'unpaid', 'obstacle'], 'na výber náhradné voľno, neplatené voľno, prekážka');
+    assert.strictEqual((await abs3(varga, 'POST', `/${dPers.id}/kind`, { kind_id: docToday.kind_id })).status, 400, 'iba ponúknuté druhy');
+    const picked = await abs3(varga, 'POST', `/${dPers.id}/kind`, { kind_id: unpaid.id });
+    assert.ok(picked.status === 200 && picked.data.absence.kind === 'Neplatené voľno' && picked.data.absence.status === 'requested', 'neplatené voľno čaká na schválenie');
+    assert.strictEqual((await abs3(mayor, 'POST', `/${dPers.id}/decide`, { approve: true })).status, 200);
+    const repD = (await varga.call('GET', `/api/attendance/months/mine?month=${D.slice(0, 7)}`)).data.report;
+    const dayD = repD.days.find((d) => d.date === D);
+    assert.ok(dayD.worked === 210 && dayD.items.some((x) => x.label === 'Doktor' && x.minutes === 60) && dayD.items.some((x) => x.label === 'Neplatené voľno' && x.minutes === 180), 'výkaz: práca, lekár a neplatené voľno');
+    assert.ok(repD.blockers.some((b) => b.type === 'doc' && /Doktor/.test(b.text)), 'bez potvrdenia od lekára sa mesiac neuzavrie');
+    assert.ok(dayD.events.some((e) => e.reason === 'doctor'), 'výkaz ukazuje osobný odchod');
+
+    // OČR: nie je PN, bez čísla ePN; zamestnanec ho oznámi v dňoch alebo hodinách, mzdová agenda ho môže zapísať za neho
+    const future3 = []; for (let d = addDays(today, 3); future3.length < 3; d = addDays(d, 1)) if (!hol.has(d)) { exc(d, 450, 960, 690, 720); future3.push(d); }
+    const ocrKind = mineV.kinds.find((k) => k.code === 'ocr');
+    assert.ok(ocrKind && ocrKind.rule === 'report' && ocrKind.hours_ok && ocrKind.needs_doc, 'OČR oznamuje zamestnanec s potvrdením');
+    const ocrDay = await abs3(varga, 'POST', '', { kind_id: ocrKind.id, date_from: future3[0], date_to: future3[0] });
+    assert.ok(ocrDay.status === 201 && ocrDay.data.absence.status === 'reported' && ocrDay.data.absence.part === 'day', 'OČR na celý deň');
+    const ocrHours = await abs3(varga, 'POST', '', { kind_id: ocrKind.id, date_from: future3[1], part: 'hours', start: '12:00', end: '16:00' });
+    assert.ok(ocrHours.status === 201 && ocrHours.data.absence.part === 'hours' && ocrHours.data.absence.start === '12:00', 'OČR v hodinách');
+    const ocrRec = await abs3(mayor, 'POST', '/record', { user_id: vargaId, kind_id: ocrKind.id, date_from: future3[2], date_to: future3[2], epn: 'EPN-1234' });
+    assert.ok(ocrRec.status === 201 && ocrRec.data.absence.status === 'reported' && !ocrRec.data.absence.epn, 'mzdová agenda zapíše OČR za zamestnanca, bez ePN');
+    assert.ok((await abs3(mayor, 'GET', '/payroll')).data.kinds.some((k) => k.code === 'ocr'), 'OČR je aj vo formulári mzdovej agendy');
+    const pnKind = rawB.prepare("SELECT id FROM att_time_kinds WHERE name = 'PN'").get().id;
+    assert.strictEqual((await abs3(varga, 'POST', '', { kind_id: pnKind, date_from: future3[0], date_to: future3[0] })).status, 400, 'PN stále zapisuje mzdová agenda');
+    assert.ok((await fetch(B + '/sw.js')).status === 200 && (await (await fetch(B + '/kiosk')).text()).includes('id="k-offline"'), 'kiosk má service worker a pás „bez siete“');
+    if (todayHoliday) rawB.prepare('INSERT INTO att_holidays (date, name) VALUES (?,?)').run(todayHoliday.date, todayHoliday.name);
+    rawB.close();
+    console.log('✓ API: dochádzka etapa B2 (osobné odchody lekár, OČR a iný so záznamom v pláne do konca pracovného času a skrátením pri návrate, pravidlo 4 hodín bez obeda a stravného, kiosk bez siete so šifrovaným PIN-om viazaným na záznam, lehota 72 h, QR podľa času záznamu, jedno spracovanie každého záznamu, odmietnutie s upozornením a auditom, výber druhu pri inom odchode, OČR bez ePN v dňoch aj hodinách)');
   }
   assert.strictEqual((await fetch(B + '/podanie')).status, 200, 'stránka Podateľňa');
   const hub = await (await fetch(B + '/napiste')).text();

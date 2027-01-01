@@ -656,9 +656,10 @@ require('./lib/reports')({ route, need, json, HttpError, db, audit, feeFor }); /
 // etapa B: kiosk na úrade (QR z mobilu + PIN), doplnené záznamy so schválením, doba uchovávania 5 – 10 rokov
 const attendanceLedger = require('./lib/ledger').create(db, 'attendance_ledger');
 const attendance = require('./lib/attendance')({ route, need, json, HttpError, readJson, db, audit, sec, ledger: attendanceLedger });
-const attendanceKiosk = require('./lib/attendance-kiosk')({ route, need, json, HttpError, readJson, db, audit, sec, ledger: attendanceLedger, notify: queue.notify, attendance, clientIp, getSettings });
-// etapa C: plán neprítomností so schvaľovaním, PN/OČR od mzdovej agendy, nárok na dovolenku, šifrované doklady
+const attendanceKiosk = require('./lib/attendance-kiosk')({ route, need, json, HttpError, readJson, db, audit, sec, cfg, ledger: attendanceLedger, notify: queue.notify, attendance, clientIp, getSettings });
+// etapa C: plán neprítomností so schvaľovaním, PN od mzdovej agendy, OČR s potvrdením od lekára, nárok na dovolenku, šifrované doklady
 const attendanceAbsences = require('./lib/attendance-absences')({ route, need, json, HttpError, readJson, readBody, db, audit, sec, cfg, ledger: attendanceLedger, notify: queue.notify, attendance, checkUpload, getSettings });
+attendanceKiosk.useAbsences(attendanceAbsences.kiosk); // etapa B2: osobný odchod z kiosku → záznam v pláne neprítomností
 // etapa D: mesačný výkaz, nadčasy so schválením, mínus hodiny, uzávierka so zamknutím, preplatenie, CSV a tlač pre mzdy
 const attendanceMonths = require('./lib/attendance-months')({ route, need, json, HttpError, readJson, db, audit, sec, ledger: attendanceLedger, notify: queue.notify, attendance, getSettings });
 

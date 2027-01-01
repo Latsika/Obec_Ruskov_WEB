@@ -1,7 +1,8 @@
 'use strict';
 // Záložka „Dochádzka“, etapa C: plán neprítomností (lib/attendance-absences.js).
 // Zamestnanec žiada o dovolenku a pod., oznamuje lekára s dokladom; starosta má iba informatívne záznamy.
-// Starosta, zástupca a poverená osoba schvaľujú; mzdová agenda zapisuje PN/OČR a nárok na dovolenku.
+// Starosta, zástupca a poverená osoba schvaľujú; mzdová agenda zapisuje PN a nárok na dovolenku, OČR môže zapísať za zamestnanca.
+// Etapa B2: osobný odchod z kiosku je záznam v hodinách; pri „inom“ odchode zamestnanec vyberie druh.
 // Všetci zamestnanci vidia, kto a kedy chýba – nikdy nie dôvod.
 const ABS_PARTS = { day: 'celý deň', am: 'dopoludnia', pm: 'popoludní' };
 const absDays = (n) => (n ? `${String(n).replace('.', ',')} d.` : '—');
@@ -14,24 +15,28 @@ const absBookings = (list) => (list?.length ? `<div class="result-box warn small
 const absDocLinks = (a) => (a.docs || []).map((d) => `<a href="/api/absences/docs/${encodeURIComponent(d.id)}" download>${h(d.filename)}</a>${d.mine ? ` <button class="btn btn-ghost btn-sm" type="button" data-doc-del="${h(d.id)}" aria-label="Odstrániť doklad ${h(d.filename)}">×</button>` : ''}`).join('<br>');
 const absDocUpload = (a) => `<label class="btn btn-ghost btn-sm">Priložiť doklad<input type="file" accept=".pdf,.jpg,.jpeg,.png" data-doc-up="${a.id}" hidden></label>`;
 
+/** The unit a form uses: a kind that allows hours (OČR) switches to hours when "Iba časť dňa" is ticked. */
+const absUnitFor = (k, prefix) => (k?.hours_ok && $(`#${prefix}-in-hours`)?.checked ? 'hours' : k?.unit || 'day');
 /** Period fields that adapt to the unit of the chosen kind (days, half-days, hours). */
 function absPeriodFields(prefix) {
   return `<div class="field"><label for="${prefix}-from">Od</label><input type="date" id="${prefix}-from" required></div>
     <div class="field" data-unit-day><label for="${prefix}-to">Do (vrátane)</label><input type="date" id="${prefix}-to"></div>
     <div class="field" data-unit-half hidden><label for="${prefix}-part">Rozsah</label><select id="${prefix}-part">${Object.entries(ABS_PARTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+    <div class="field" data-hours-ok hidden><label class="small"><input type="checkbox" id="${prefix}-in-hours"> Iba časť dňa (v hodinách)</label></div>
     <div class="field" data-unit-hours hidden><label for="${prefix}-start">Čas od</label><input type="time" id="${prefix}-start" step="300"></div>
     <div class="field" data-unit-hours hidden><label for="${prefix}-end">Čas do</label><input type="time" id="${prefix}-end" step="300"></div>`;
 }
-function absShowUnit(form, unit) {
+function absShowUnit(form, unit, hoursOk = false) {
+  $$('[data-hours-ok]', form).forEach((el) => { el.hidden = !hoursOk; });
   $$('[data-unit-half]', form).forEach((el) => { el.hidden = unit !== 'half'; });
   $$('[data-unit-hours]', form).forEach((el) => { el.hidden = unit !== 'hours'; });
   $$('[data-unit-day]', form).forEach((el) => { el.hidden = unit === 'hours'; });
 }
 function absReadPeriod(prefix, unit) {
   const from = $(`#${prefix}-from`).value;
-  const part = unit === 'half' ? $(`#${prefix}-part`).value : 'day';
+  const part = unit === 'half' ? $(`#${prefix}-part`).value : unit === 'hours' ? 'hours' : 'day';
   return {
-    date_from: from, date_to: unit === 'hours' || part !== 'day' ? from : ($(`#${prefix}-to`).value || from), part,
+    date_from: from, date_to: part !== 'day' ? from : ($(`#${prefix}-to`).value || from), part,
     start: unit === 'hours' ? $(`#${prefix}-start`).value : undefined, end: unit === 'hours' ? $(`#${prefix}-end`).value : undefined,
   };
 }
@@ -50,7 +55,11 @@ async function attAbsMine(box) {
   const kindById = (id) => m.kinds.find((k) => k.id === Number(id));
   const act = (a) => {
     const x = [];
-    if (a.status === 'requested' || (!a.started && ['reported', 'informative'].includes(a.status))) x.push(`<button class="btn btn-ghost btn-sm" type="button" data-withdraw="${a.id}">Stiahnuť</button>`);
+    if (a.code === 'personal' && a.status === 'requested' && m.personal_choices.length) {
+      x.push(`<select data-pick-for="${a.id}" aria-label="Druh osobného odchodu">${m.personal_choices.map((k) => `<option value="${k.id}">${h(k.name)}</option>`).join('')}</select>
+        <button class="btn btn-primary btn-sm" type="button" data-pick="${a.id}">Určiť druh</button>`);
+    }
+    if (a.code !== 'personal' && (a.status === 'requested' || (!a.started && ['reported', 'informative'].includes(a.status)))) x.push(`<button class="btn btn-ghost btn-sm" type="button" data-withdraw="${a.id}">Stiahnuť</button>`);
     if (a.status === 'approved' && !a.started && a.rule !== 'payroll') x.push(`<button class="btn btn-ghost btn-sm" type="button" data-cancel="${a.id}">Požiadať o zrušenie</button>`);
     if ((a.needs_doc || a.rule === 'payroll') && ['approved', 'reported', 'informative', 'requested', 'cancel_requested'].includes(a.status)) x.push(absDocUpload(a));
     return x.join(' ');
@@ -58,7 +67,7 @@ async function attAbsMine(box) {
   box.innerHTML = `<h2 class="block-sm">Plán neprítomností</h2>
     <p class="small muted">${m.informative
       ? 'Ako starosta dochádzku nemáte. Vaše záznamy sú informatívne – kolegovia vidia, kedy ste mimo úradu (nie dôvod).'
-      : 'Dovolenku, náhradné voľno, neplatené voľno, služobnú cestu a prácu z domu schvaľuje starosta, zástupca alebo poverená osoba. Lekára, sprevádzanie a prekážku v práci iba oznámite a priložíte doklad. PN a OČR zapisuje mzdová agenda. Kolegovia vidia, kedy chýbate, nie dôvod.'}</p>
+      : 'Dovolenku, náhradné voľno, neplatené voľno, služobnú cestu a prácu z domu schvaľuje starosta, zástupca alebo poverená osoba. Lekára, sprevádzanie, OČR a prekážku v práci iba oznámite a priložíte potvrdenie. PN zapisuje mzdová agenda. Odchod k lekárovi, na OČR alebo iný osobný odchod z kiosku sa tu zapíše sám; pri inom odchode vyberte jeho druh. Kolegovia vidia, kedy chýbate, nie dôvod.'}</p>
     ${m.balances.length ? `<div class="stats block-sm">${m.balances.map((b) => `<div class="stat"><span>Dovolenka ${b.year}</span><b>${b.set ? `zostáva ${absDays(b.left)}` : 'nárok nezadaný'}</b>
       <span>${b.set ? `nárok ${absDays(b.entitled)}${b.carried ? ` + prenesené ${absDays(b.carried)}` : ''} · čerpané ${absDays(b.used)}${b.pending ? ` · čaká ${absDays(b.pending)}` : ''}` : `doplní mzdová agenda${b.used || b.pending ? ` · zapísané ${absDays(b.used + b.pending)}` : ''}`}</span></div>`).join('')}</div>` : ''}
     ${m.missing_docs.length ? `<div class="result-box warn small block-sm"><strong>Chýba doklad:</strong> ${m.missing_docs.map((a) => `${h(a.kind)} ${h(a.range)}`).join(' · ')}</div>` : ''}
@@ -81,15 +90,16 @@ async function attAbsMine(box) {
   const form = $('#abs-form', box);
   const onKind = () => {
     const k = kindById($('#abs-kind').value);
-    absShowUnit(form, k?.unit || 'day');
+    absShowUnit(form, absUnitFor(k, 'abs'), !!k?.hours_ok);
     $('#abs-submit').textContent = !k ? 'Odoslať' : m.informative ? 'Zapísať' : k.rule === 'report' ? 'Oznámiť' : 'Požiadať o schválenie';
     $('#abs-hint').textContent = k?.needs_doc ? 'Po návrate priložte doklad (PDF alebo fotografiu). Uloží sa zašifrovane; vidíte ho vy, starosta a mzdová agenda.'
       : 'Termíny na objednanie občanov sa zablokujú hneď po podaní; po zamietnutí alebo stiahnutí sa uvoľnia.';
   };
-  $('#abs-kind').addEventListener('change', onKind); onKind();
+  $('#abs-kind').addEventListener('change', onKind); $('#abs-in-hours').addEventListener('change', onKind); onKind();
   form.onsubmit = guard(async () => {
     const k = kindById($('#abs-kind').value); if (!k) throw new Error('Vyberte druh neprítomnosti.');
-    const r = await api('/api/absences', { method: 'POST', body: { kind_id: k.id, note: $('#abs-note').value, ...absReadPeriod('abs', k.unit) } });
+    const unit = absUnitFor(k, 'abs');
+    const r = await api('/api/absences', { method: 'POST', body: { kind_id: k.id, note: $('#abs-note').value, ...absReadPeriod('abs', unit) } });
     if (r.warning) toast(r.warning, true);
     toast(r.absence.status === 'requested' ? 'Žiadosť je odoslaná na schválenie.' : 'Záznam je uložený.');
     await attAbsMine(box);
@@ -100,7 +110,10 @@ async function attAbsMine(box) {
   }));
   box.addEventListener('click', guard(async (e) => {
     const t = e.target.closest('button'); if (!t) return;
-    if (t.dataset.withdraw && confirm('Stiahnuť tento záznam?')) {
+    if (t.dataset.pick) {
+      const kindId = $(`[data-pick-for="${t.dataset.pick}"]`, box).value;
+      await api(`/api/absences/${t.dataset.pick}/kind`, { method: 'POST', body: { kind_id: Number(kindId) } }); toast('Druh osobného odchodu je uložený.'); attAbsMine(box);
+    } else if (t.dataset.withdraw && confirm('Stiahnuť tento záznam?')) {
       await api(`/api/absences/${t.dataset.withdraw}/withdraw`, { method: 'POST', body: {} }); toast('Záznam je stiahnutý.'); attAbsMine(box);
     } else if (t.dataset.cancel) {
       const note = prompt('Prečo rušíte schválenú neprítomnosť? (zrušenie musí schváliť starosta alebo poverená osoba)');
@@ -190,21 +203,24 @@ async function attAbsPayroll(box) {
   const fresh = box.cloneNode(false); box.replaceWith(fresh); box = fresh;
   const p = await api('/api/absences/payroll' + (ABS_PAYROLL_YEAR ? `?year=${ABS_PAYROLL_YEAR}` : ''));
   box.innerHTML = `<h2 class="block-sm">Mzdová agenda: PN, OČR a dovolenky</h2>
-    <form class="panel stack block-sm" id="abs-rec" novalidate><h3>Zapísať PN alebo OČR</h3>
+    <form class="panel stack block-sm" id="abs-rec" novalidate><h3>Zapísať PN alebo OČR za zamestnanca</h3>
       <div class="form-grid">
         <div class="field"><label for="abs-rec-user">Zamestnanec</label><select id="abs-rec-user" required><option value="">Vyberte</option>${p.employees.map((e) => `<option value="${e.id}">${h(e.name)}</option>`).join('')}</select></div>
         <div class="field"><label for="abs-rec-kind">Druh</label><select id="abs-rec-kind">${p.kinds.map((k) => `<option value="${k.id}">${h(k.name)}</option>`).join('')}</select></div>
         <div class="field"><label for="abs-rec-from">Od</label><input type="date" id="abs-rec-from" required></div>
         <div class="field"><label for="abs-rec-to">Do (vrátane, predpoklad)</label><input type="date" id="abs-rec-to" required></div>
-        <div class="field"><label for="abs-rec-epn">Číslo ePN (ak je)</label><input id="abs-rec-epn" maxlength="30" autocomplete="off"></div>
+        <div class="field" data-hours-ok hidden><label class="small"><input type="checkbox" id="abs-rec-in-hours"> Iba časť dňa (v hodinách)</label></div>
+        <div class="field" data-unit-hours hidden><label for="abs-rec-start">Čas od</label><input type="time" id="abs-rec-start" step="300"></div>
+        <div class="field" data-unit-hours hidden><label for="abs-rec-end">Čas do</label><input type="time" id="abs-rec-end" step="300"></div>
+        <div class="field" id="abs-rec-epn-box"><label for="abs-rec-epn">Číslo ePN (ak je)</label><input id="abs-rec-epn" maxlength="30" autocomplete="off"></div>
         <div class="field"><label for="abs-rec-note">Poznámka</label><input id="abs-rec-note" maxlength="300"></div>
       </div>
-      <p class="small muted">Pri elektronickej PN prepíšte číslo z eSlužieb Sociálnej poisťovne. Pri papierovej PN po uložení priložte sken v zozname nižšie. Koniec PN opravíte tlačidlom Opraviť.</p>
+      <p class="small muted">Pri elektronickej PN prepíšte číslo z eSlužieb Sociálnej poisťovne. Pri papierovej PN po uložení priložte sken v zozname nižšie. OČR nemá číslo ePN – priložte potvrdenie od lekára. Koniec opravíte tlačidlom Opraviť.</p>
       <div class="chips"><button class="btn btn-primary btn-sm">Zapísať</button></div><div id="abs-rec-result"></div></form>
     <div id="abs-pay-detail"></div>
     <div class="table-wrap block-sm"><table><thead><tr><th>Zamestnanec</th><th>Druh</th><th>Termín</th><th>ePN</th><th>Doklady</th><th></th></tr></thead><tbody>
       ${p.records.map((a) => `<tr><td>${h(a.name)}</td><td>${h(a.kind)}</td><td>${h(a.range)}<br>${absStatus(a)}</td><td>${h(a.epn || '—')}</td><td class="small">${absDocLinks(a) || '—'}</td>
-        <td>${['approved'].includes(a.status) ? `${absDocUpload(a)} <button class="btn btn-ghost btn-sm" type="button" data-fix="${a.id}">Opraviť</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Žiadne PN ani OČR v tomto roku.</td></tr>'}
+        <td>${['approved', 'reported'].includes(a.status) ? `${absDocUpload(a)} ${a.user_id !== session.user.id ? `<button class="btn btn-ghost btn-sm" type="button" data-fix="${a.id}">Opraviť</button>` : ''}` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Žiadne PN ani OČR v tomto roku.</td></tr>'}
     </tbody></table></div>
     ${p.missing_docs.length ? `<div class="result-box warn small block-sm"><strong>Chýbajúce doklady (posledných 180 dní):</strong>
       <ul>${p.missing_docs.map((a) => `<li>${h(a.name)}: ${h(a.kind)} ${h(a.range)}</li>`).join('')}</ul></div>` : ''}
@@ -220,8 +236,22 @@ async function attAbsPayroll(box) {
     </tbody></table></div>`;
   const reload = () => attAbsPayroll(box);
   $('#abs-year', box).onchange = (e) => { ABS_PAYROLL_YEAR = Number(e.target.value); reload(); };
-  $('#abs-rec', box).onsubmit = guard(async () => {
-    const r = await api('/api/absences/record', { method: 'POST', body: { user_id: $('#abs-rec-user').value, kind_id: $('#abs-rec-kind').value, date_from: $('#abs-rec-from').value, date_to: $('#abs-rec-to').value, epn: $('#abs-rec-epn').value, note: $('#abs-rec-note').value } });
+  const recForm = $('#abs-rec', box);
+  const recKind = () => p.kinds.find((k) => k.id === Number($('#abs-rec-kind').value));
+  const recUnit = () => (recKind()?.hours_ok && $('#abs-rec-in-hours').checked ? 'hours' : 'day');
+  const onRecKind = () => {
+    const k = recKind();
+    $$('[data-hours-ok]', recForm).forEach((el) => { el.hidden = !k?.hours_ok; });
+    $$('[data-unit-hours]', recForm).forEach((el) => { el.hidden = recUnit() !== 'hours'; });
+    $('#abs-rec-to').closest('.field').hidden = recUnit() === 'hours';
+    $('#abs-rec-epn-box').hidden = k?.code === 'ocr';
+  };
+  $('#abs-rec-kind').onchange = onRecKind; $('#abs-rec-in-hours').onchange = onRecKind; onRecKind();
+  recForm.onsubmit = guard(async () => {
+    const hoursPart = recUnit() === 'hours';
+    const r = await api('/api/absences/record', { method: 'POST', body: { user_id: $('#abs-rec-user').value, kind_id: $('#abs-rec-kind').value, date_from: $('#abs-rec-from').value,
+      date_to: hoursPart ? $('#abs-rec-from').value : $('#abs-rec-to').value, part: hoursPart ? 'hours' : 'day', start: hoursPart ? $('#abs-rec-start').value : undefined, end: hoursPart ? $('#abs-rec-end').value : undefined,
+      epn: recKind()?.code === 'ocr' ? '' : $('#abs-rec-epn').value, note: $('#abs-rec-note').value } });
     toast('Zapísané. Zamestnanec dostal upozornenie.'); await reload();
     if (r.collisions.length) $('#abs-rec-result').innerHTML = absBookings(r.collisions);
   });
@@ -233,7 +263,8 @@ async function attAbsPayroll(box) {
       await api('/api/absences/vacation', { method: 'PUT', body: { user_id: Number(t.dataset.vacSave), year: p.year, entitled_days: $('.vac-ent', tr).value, carried_days: $('.vac-car', tr).value } });
       toast('Nárok je uložený.'); reload();
     } else if (t.dataset.fix) {
-      absOpenCorrect($('#abs-pay-detail', box), p.records.find((a) => a.id === Number(t.dataset.fix)), 'day', reload);
+      const a = p.records.find((x) => x.id === Number(t.dataset.fix));
+      absOpenCorrect($('#abs-pay-detail', box), a, a.part === 'hours' ? 'hours' : 'day', reload);
     } else if (t.dataset.docDel && confirm('Odstrániť tento doklad?')) {
       await api(`/api/absences/docs/${encodeURIComponent(t.dataset.docDel)}`, { method: 'DELETE' }); toast('Doklad je odstránený.'); reload();
     }

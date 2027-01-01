@@ -18,7 +18,7 @@ function attDaysTable(m) {
   if (!m.days.length) return '<p class="muted">V tomto mesiaci nie sú žiadne záznamy.</p>';
   return `<div class="table-wrap"><table><thead><tr><th>Deň</th><th>Záznamy</th><th>Odpracované</th></tr></thead><tbody>
     ${m.days.map((d) => `<tr><td>${attDate(d.date)}</td>
-      <td>${d.events.map((e) => `${h(e.label)} ${e.time}${e.source === 'correction' ? ' <span class="badge soon" title="Doplnený záznam">doplnené</span>' : ''}`).join(' · ')}
+      <td>${d.events.map((e) => `${h(e.label)} ${e.time}${e.source === 'correction' ? ' <span class="badge soon" title="Doplnený záznam">doplnené</span>' : ''}${e.offline ? ' <span class="badge" title="Zapísané na kiosku bez spojenia so serverom, odoslané neskôr">bez siete</span>' : ''}`).join(' · ')}
         ${d.state ? '' : ' <span class="badge soon">nesedí</span>'}</td><td>${attWorked(d.worked)}</td></tr>`).join('')}
     <tr><td colspan="2"><strong>Spolu</strong> <span class="small muted">(obed podľa rozvrhu sa odpočítava, služobný odchod sa započítava)</span></td><td><strong>${attWorked(m.worked)}</strong></td></tr>
   </tbody></table></div>`;

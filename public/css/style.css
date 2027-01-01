@@ -717,6 +717,8 @@ body.kiosk { min-height: 100vh; }
 .kiosk-in, .kiosk-trip_in { background: var(--green); }
 .kiosk-out { background: var(--red); }
 .kiosk-trip_out { background: var(--blue); }
+.kiosk-personal { background: var(--gold); color: #1d1405; }
+.kiosk-offline { margin: 0 0 1rem; padding: .7rem 1rem; border-radius: var(--radius); background: var(--gold-soft); color: var(--ink); border: 1px solid var(--gold); font-weight: 600; }
 :root[data-theme="dark"] .kiosk-action { color: #06130d; }
 .kiosk-chosen { font-weight: 600; font-size: 1.2rem; margin: 0; }
 .kiosk-pin { font: 600 2rem/1 var(--mono); letter-spacing: .3em; min-height: 2.6rem; padding: .3rem 0; color: var(--ink-2); }

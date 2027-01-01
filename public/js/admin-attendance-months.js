@@ -37,7 +37,7 @@ function monthReportHtml(r, opt = {}) {
   const rows = r.days.filter((d) => d.plan || d.worked || d.items.length || d.events.length).map((d) => `<tr${d.invalid ? ' class="row-warn"' : ''}>
     <td>${attDate(d.date)} <span class="small muted">${ATT_DAYS[d.weekday].slice(0, 2)}</span>${d.holiday ? `<br><span class="small muted">${h(d.holiday)}</span>` : ''}</td>
     <td>${d.plan ? attHours(d.plan) : '—'}</td>
-    <td class="small">${d.events.map((e) => `${h(ATT_KIND_SHORT[e.kind] || e.kind)} ${h(e.time)}`).join('<br>') || '—'}${d.invalid ? '<br><span class="badge soon">nesedí</span>' : ''}</td>
+    <td class="small">${d.events.map((e) => `${h((e.reason && ATT_REASON_SHORT[e.reason]) || ATT_KIND_SHORT[e.kind] || e.kind)} ${h(e.time)}`).join('<br>') || '—'}${d.invalid ? '<br><span class="badge soon">nesedí</span>' : ''}</td>
     <td>${d.worked ? attHours(d.worked) : '—'}</td>
     <td class="small">${d.items.map((i) => `${h(i.label)} ${attHours(i.minutes)}`).join('<br>') || '—'}</td>
     <td>${otCell(d)}</td>
@@ -70,6 +70,7 @@ function mealText(m) {
   return `${parts.join(' · ')} · ${m.cents ? eurStr(m.cents) : 'sadzba nezadaná'}`;
 }
 const ATT_KIND_SHORT = { in: 'príchod', out: 'odchod', trip_out: 'služobne von', trip_in: 'návrat' };
+const ATT_REASON_SHORT = { doctor: 'k lekárovi', ocr: 'OČR', other: 'osobný odchod' };
 
 function monthNav(m) {
   return `<div class="chips"><button class="btn btn-ghost btn-sm" type="button" data-month="${monthShift(m, -1)}" aria-label="Predchádzajúci mesiac">‹</button>
