@@ -289,7 +289,7 @@ Hotové etapy A (pracovné kalendáre a nastavenia), B (kiosk na úrade), B2 (ki
 - **Kód pre mzdy** je aj pri druhoch času. Zatiaľ sa iba eviduje, do exportov sa nedostáva (etapa DINES).
 - **Podmienka:** stránka musí bežať cez HTTPS s dôveryhodným certifikátom (alebo na localhoste).
 - **Otestované 2. 1. 2027** (Galaxy Tab S7, Chrome, HTTPS v domácej sieti): čítanie QR kamerou, záznam so sieťou, záznam bez siete, otvorenie stránky bez siete, automatické odoslanie.
-- **NEOTESTOVANÉ na tablete, treba otestovať:** (1) nesprávny PIN zadaný bez siete – odmietnutie a upozornenie zamestnanca; (2) výpadok servera pri zapnutej Wi-Fi – prechod do režimu bez siete a späť.
+- **NEOTESTOVANÉ na tablete, treba otestovať:** (1) nesprávny PIN zadaný bez siete – odmietnutie a upozornenie zamestnanca; (2) výpadok servera pri zapnutej Wi-Fi – prechod do režimu bez siete a späť; (3) nová ponuka odchodov – iba *Príchod* mimo práce, všetky odchody v práci, pridanie a skrytie odchodu adminom, zoznam bez siete; (4) služobný odchod bez návratu v pracovný deň – zvyšok dňa ako *Služobná cesta*. Body 3 a 4 zatiaľ overili iba automatické testy.
 - **Obmedzenie:** QR kód vytvára server. Ak server nefunguje alebo mobil nemá internet, nový kód sa nezobrazí; použije sa tlačená karta alebo sa záznam doplní dodatočne.
 
 ### Etapa C – plán neprítomností (*Dochádzka → Plán neprítomností*)
