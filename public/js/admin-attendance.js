@@ -114,10 +114,12 @@ async function attOverview(box) {
     ${edit ? `<form class="form-grid block-sm" id="att-hol-form"><div class="field"><label for="att-hol-date">Dátum</label><input type="date" id="att-hol-date" required></div>
       <div class="field"><label for="att-hol-name">Názov</label><input id="att-hol-name" maxlength="100" required></div><div class="field"><label>&nbsp;</label><button class="btn btn-primary btn-sm">Pridať deň</button></div></form>` : ''}
 
+    <div id="att-departures"></div>
+
     <h2 class="block-sm">Druhy času</h2>
     <p class="small muted">Slovné označenia vo výkaze dochádzky a pre mzdy. Druh sa nemaže, dá sa premenovať alebo skryť.</p>
-    <div class="table-wrap"><table><thead><tr><th>Poradie</th><th>Názov</th><th>Stav</th>${edit ? '<th></th>' : ''}</tr></thead><tbody>
-      ${o.kinds.map((k) => `<tr><td>${k.sort}</td><td>${h(k.name)}</td><td>${k.active ? 'používa sa' : '<span class="muted">skrytý</span>'}</td>
+    <div class="table-wrap"><table><thead><tr><th>Poradie</th><th>Názov</th><th>Kód pre mzdy</th><th>Stav</th>${edit ? '<th></th>' : ''}</tr></thead><tbody>
+      ${o.kinds.map((k) => `<tr><td>${k.sort}</td><td>${h(k.name)}</td><td class="mono">${h(k.pay_code || '—')}</td><td>${k.active ? 'používa sa' : '<span class="muted">skrytý</span>'}</td>
         ${edit ? `<td><button class="btn btn-ghost btn-sm" type="button" data-kind="${k.id}">Upraviť</button></td>` : ''}</tr>`).join('')}
     </tbody></table></div>
     ${edit ? '<p><button class="btn btn-primary btn-sm" type="button" id="att-kind-new">Nový druh času</button></p>' : ''}<div id="att-kind-form"></div>
@@ -154,6 +156,7 @@ async function attOverview(box) {
       toast('Sadzba je uložená.'); reload();
     });
     $('#att-kind-new').onclick = () => attKindForm(null, reload);
+    await attDepartures($('#att-departures'));
   }
   if (o.can_delegate) attDelegateWire(o, reload);
   box.addEventListener('click', guard(async (e) => {
@@ -188,12 +191,13 @@ function attKindForm(k, done) {
   const box = $('#att-kind-form');
   box.innerHTML = `<form class="panel stack block-sm" id="att-kind-f" novalidate><h3>${k ? 'Upraviť druh času' : 'Nový druh času'}</h3>
     <div class="form-grid"><div class="field"><label for="att-kind-name">Názov</label><input id="att-kind-name" maxlength="60" required value="${h(k?.name || '')}"></div>
-    <div class="field"><label for="att-kind-sort">Poradie</label><input type="number" id="att-kind-sort" min="0" max="999" value="${k?.sort ?? 50}"></div></div>
+    <div class="field"><label for="att-kind-sort">Poradie</label><input type="number" id="att-kind-sort" min="0" max="999" value="${k?.sort ?? 50}"></div>
+    <div class="field"><label for="att-kind-code">Kód pre mzdy</label><input id="att-kind-code" maxlength="20" value="${h(k?.pay_code || '')}" placeholder="podľa mzdového systému"></div></div>
     <label class="check"><input type="checkbox" id="att-kind-active" ${!k || k.active ? 'checked' : ''}> Používa sa</label>
     <div class="chips"><button class="btn btn-primary btn-sm">Uložiť</button><button class="btn btn-ghost btn-sm" type="button" id="att-kind-cancel">Zrušiť</button></div></form>`;
   $('#att-kind-cancel').onclick = () => { box.innerHTML = ''; };
   $('#att-kind-f').onsubmit = guard(async () => {
-    const body = { name: $('#att-kind-name').value, sort: $('#att-kind-sort').value, active: $('#att-kind-active').checked };
+    const body = { name: $('#att-kind-name').value, sort: $('#att-kind-sort').value, active: $('#att-kind-active').checked, pay_code: $('#att-kind-code').value };
     await api(k ? `/api/attendance/kinds/${k.id}` : '/api/attendance/kinds', { method: k ? 'PUT' : 'POST', body });
     toast('Druh času je uložený.'); done();
   });

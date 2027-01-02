@@ -9,6 +9,7 @@
 const TOKEN_KEY = 'kiosk-token';
 const QUEUE_KEY = 'kiosk-queue'; // records waiting for the server: [{ref, code, kind, reason, pin (encrypted), at}]
 const PINKEY_KEY = 'kiosk-pin-key'; // the server's public key (SPKI, base64)
+const ACTIONS_KEY = 'kiosk-offline-actions'; // events to offer without network, as the admin set them
 const OFFSET_KEY = 'kiosk-clock-offset'; // server time minus tablet time (ms) at the last contact
 const QUEUE_MAX = 500;
 const PERSON_TIMEOUT_MS = 90_000; // back to scanning when nobody finishes
@@ -17,7 +18,7 @@ const RETRY_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 8_000;
 const OFFLINE_CACHE = 'kiosk-offline-v1';
 const OFFLINE_FILES = ['/kiosk', '/tablet', '/css/style.css', '/js/kiosk.js', '/js/tablet.js', '/js/tablet-booking.js', '/img/favicon.svg'];
-const OFFLINE_ACTIONS = [
+const DEFAULT_ACTIONS = [ // until the tablet gets the admin's list
   { kind: 'in', reason: null, label: 'Príchod alebo návrat' },
   { kind: 'out', reason: null, label: 'Odchod' },
   { kind: 'trip_out', reason: null, label: 'Služobný odchod' },
@@ -69,6 +70,8 @@ function tick() {
   $k('k-date').textContent = d.toLocaleDateString('sk-SK', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 const fmtWorked = (m) => `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+
+const offlineActions = () => { try { return JSON.parse(localStorage.getItem(ACTIONS_KEY)) || DEFAULT_ACTIONS; } catch { return DEFAULT_ACTIONS; } };
 
 // ---- offline queue
 const readQueue = () => { try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch { return []; } };
@@ -129,6 +132,7 @@ async function refreshStatus() {
   const r = await kioskApi('/api/kiosk/status');
   localStorage.setItem(OFFSET_KEY, String(r.server_time - Date.now()));
   if (r.pin_key) localStorage.setItem(PINKEY_KEY, r.pin_key);
+  if (r.offline_actions?.length) localStorage.setItem(ACTIONS_KEY, JSON.stringify(r.offline_actions));
   $k('k-name').textContent = r.name;
   setOnline(true);
   flush();
@@ -217,7 +221,7 @@ async function identify(code) {
     if (!/^R[AC]1\.\d{1,9}\.[\w.-]+$/.test(code)) { showError('Neplatný kód.'); return; }
     if (!localStorage.getItem(PINKEY_KEY)) { showError('Bez spojenia so serverom a tablet ešte nemá kľúč na prácu bez siete. Skúste to o chvíľu.'); return; }
     state.ticket = null; state.code = code; state.offline = true; state.pin = '';
-    showActions('Bez spojenia so serverom', 'Vyberte udalosť. Kód a PIN overí server, keď sa spojenie obnoví.', OFFLINE_ACTIONS);
+    showActions('Bez spojenia so serverom', 'Vyberte udalosť. Kód a PIN overí server, keď sa spojenie obnoví.', offlineActions());
   } finally { state.busy = false; }
 }
 
