@@ -261,7 +261,7 @@ Hotové etapy A (podania), B (prílohy, potvrdenie o prijatí) a C (lehoty a upo
   - **Doprava na vstupoch do obce** – vozidlá spolu, nákladné, priemer za deň, najrušnejší deň; podľa vstupu a po mesiacoch.
 
 ## Dochádzka zamestnancov (*Administrácia → Dochádzka*)
-Hotové etapy A (pracovné kalendáre a nastavenia), B (kiosk na úrade), C (plán neprítomností) a D (mesačný výkaz a uzávierka). Ďalšie etapy (import do DINES, kiosk bez siete) sú opísané v solution designe.
+Hotové etapy A (pracovné kalendáre a nastavenia), B (kiosk na úrade), B2 (kiosk bez siete a osobné odchody), C (plán neprítomností) a D (mesačný výkaz a uzávierka). Ďalšia etapa (import do DINES) je opísaná v solution designe.
 - **Dochádzku majú iba kontá s rolou zamestnanec.** Starosta a zástupca starostu ju nemajú (rozhodnutie PO, 21. 12. 2026).
 - **Predvolený kalendár** (Po, Ut, Št 7:30–16:00, St 7:30–18:00, Pi 7:30–13:00, obed 11:30–12:00, spolu 39 h) platí pre každého, kto nemá vlastný rozvrh. Každá zmena je nová verzia s dátumom platnosti; staršie verzie sa neprepisujú.
 - **Pri zamestnancovi:** týždenný pracovný čas (zadáva sa ručne, napr. 37,5 h) a stravné lístky alebo finančný príspevok, s dátumom platnosti; vlastný rozvrh; výnimka na konkrétny deň (iný čas alebo voľný deň, s dôvodom). Ak sa súčet hodín v rozvrhu líši od úväzku, zoznam to vyznačí.
@@ -280,7 +280,15 @@ Hotové etapy A (pracovné kalendáre a nastavenia), B (kiosk na úrade), C (pl�
 - **Doplnené záznamy:** chýbajúci záznam (najviac 31 dní dozadu) dopĺňa starosta alebo zástupca (platí hneď) alebo osoba poverená schvaľovaním (čaká na schválenie starostom alebo zástupcom). Zamestnanec môže o doplnenie požiadať. Ukladá sa, kto zapísal, kto schválil a dôvod; do registra dochádzky ide popis bez dôvodu (iba jeho odtlačok). Zamestnanec dostane upozornenie. Záznam, ktorý nesedí s ostatnými záznamami dňa, sa odmietne. Vlastný záznam si nikto nedopĺňa ani neschvaľuje; admin záznamy nedopĺňa.
 - **Nemennosť a uchovávanie:** záznamy sa nedajú zmeniť (databázový trigger). Uchovávajú sa **5 rokov** po skončení roka (rozhodnutie PO, 21. 12. 2026; admin môže nastaviť 5 – 10 rokov), potom sa automaticky zmažú. Databáza nedovolí zmazať záznam mladší ako 5 rokov.
 - **GDPR:** záznamy a žiadosti zamestnanca sú v exporte *Moje údaje*. Konto so záznamami dochádzky si zamestnanec nezmaže sám (záznamy sa musia uchovať); konto deaktivuje admin.
-- **Zatiaľ nie je:** práca kiosku bez siete (etapa B2), skúška čítania QR na skutočnom tablete.
+
+### Etapa B2 – kiosk bez siete a osobné odchody
+- **Bez siete:** záznam sa uloží v tablete s časom zadania a po obnovení spojenia sa odošle sám. PIN je v tablete zašifrovaný. Kód, PIN a nadväznosť záznamov overí až server; záznam starší ako 72 hodín odmietne. O odmietnutom zázname dostane zamestnanec upozornenie a požiada o doplnenie.
+- **Ponuka udalostí:** so spojením iba tie, ktoré práve dávajú zmysel; bez spojenia všetkých 7.
+- **Osobné odchody:** lekár, OČR a iný osobný odchod, iba v pracovný deň pred koncom pracovného času. Zapíšu sa aj do plánu neprítomností.
+- **Podmienka:** stránka musí bežať cez HTTPS s dôveryhodným certifikátom (alebo na localhoste).
+- **Otestované 2. 1. 2027** (Galaxy Tab S7, Chrome, HTTPS v domácej sieti): čítanie QR kamerou, záznam so sieťou, záznam bez siete, otvorenie stránky bez siete, automatické odoslanie.
+- **NEOTESTOVANÉ na tablete, treba otestovať:** (1) nesprávny PIN zadaný bez siete – odmietnutie a upozornenie zamestnanca; (2) výpadok servera pri zapnutej Wi-Fi – prechod do režimu bez siete a späť.
+- **Obmedzenie:** QR kód vytvára server. Ak server nefunguje alebo mobil nemá internet, nový kód sa nezobrazí; použije sa tlačená karta alebo sa záznam doplní dodatočne.
 
 ### Etapa C – plán neprítomností (*Dochádzka → Plán neprítomností*)
 Rozsah schválil PO 21. 12. 2026. Neprítomnosť sa už nezadáva v Objednávkach; staré záznamy z objednávania sa pri prechode na verziu databázy 26 preniesli ako schválené (s „dovolenkou“ v dôvode ako *Dovolenka*, inak ako *Iná neprítomnosť*).
